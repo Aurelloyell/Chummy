@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "security-audit": {
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    },
+    "unlazy": {
+      "commit": "16671491f6679ad9378f52604d3bc2415b4120c7",
+      "computedHash": "f790b5de35fbc16df99558928bf022fddb1cc1207d9bb9ffda73d2e0798a3e81",
+      "skillPath": "SKILL.md",
+      "source": "Leonxlnx/unlazy",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

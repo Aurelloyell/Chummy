@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/
+.unlazy/
+.claude/settings.local.json
+.unlazy-hook-state.json
+*.log
