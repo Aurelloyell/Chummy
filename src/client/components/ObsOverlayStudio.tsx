@@ -1,257 +1,433 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AppSettings, ChannelConfig, ChatMessage, OverlaySettings, Platform } from '../../shared/types';
-import { OBS_CSS_PRESETS } from '../utils/cssPresets';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { compileOverlayDesignCss } from '../../shared/overlayCssCompiler';
+import { DEFAULT_OVERLAY_DESIGN, DEFAULT_ROLE_STYLES, OVERLAY_THEMES } from '../../shared/overlayPresets';
+import {
+  AnimationDesignConfig,
+  AppSettings,
+  BubbleDesignConfig,
+  ChannelConfig,
+  ChatMessage,
+  ChatterRoleKey,
+  HighlightDesignConfig,
+  OverlayDesignConfig,
+  OverlaySettings,
+  OverlayThemeId,
+  Platform,
+  RoleStyleRule,
+  TypographyDesignConfig,
+  VectorLayerConfig
+} from '../../shared/types';
+import { AnimationDesignerPanel } from './overlay/AnimationDesignerPanel';
+import { BubbleDesignerPanel } from './overlay/BubbleDesignerPanel';
+import { CssExportPanel } from './overlay/CssExportPanel';
+import { RoleDesignerPanel } from './overlay/RoleDesignerPanel';
+import { ThemesAndFiltersPanel } from './overlay/ThemesAndFiltersPanel';
+import { TypographyAndEventsPanel } from './overlay/TypographyAndEventsPanel';
+import { VectorDesignerPanel } from './overlay/VectorDesignerPanel';
+
+type DesignerTab = 'themes' | 'bubble' | 'animations' | 'roles' | 'vector' | 'typography' | 'css';
 
 interface ObsOverlayStudioProps {
   channels: ChannelConfig[];
   settings: AppSettings;
   onSaveOverlaySettings: (patch: Partial<OverlaySettings>) => Promise<void>;
   onSendTestMessage: (platform: Platform, eventType: ChatMessage['eventType']) => Promise<void>;
+  onSendSampleBurst: () => Promise<void>;
 }
 
 export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
   channels,
   settings,
   onSaveOverlaySettings,
-  onSendTestMessage
+  onSendTestMessage,
+  onSendSampleBurst
 }) => {
+  const [designerTab, setDesignerTab] = useState<DesignerTab>('themes');
   const [urlMode, setUrlMode] = useState<'selected' | 'live' | 'all'>('selected');
   const [channelScope, setChannelScope] = useState<string>('all');
-  const [cssDraft, setCssDraft] = useState(settings.overlay.customCss);
-  const [previewBg, setPreviewBg] = useState<'checker' | 'dark' | 'chroma'>('checker');
-  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+  const [draftOverlay, setDraftOverlay] = useState<OverlaySettings>(settings.overlay);
+  const [autoApply, setAutoApply] = useState(true);
+  const [previewBg, setPreviewBg] = useState<'checker' | 'dark' | 'chroma' | 'scene'>('checker');
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const debounceRef = useRef<number | null>(null);
+
   useEffect(() => {
-    setCssDraft(settings.overlay.customCss);
-  }, [settings.overlay.customCss]);
+    setDraftOverlay(settings.overlay);
+  }, [settings.overlay]);
+
+  const compiledCss = useMemo(
+    () => compileOverlayDesignCss(draftOverlay.design),
+    [draftOverlay.design]
+  );
+
+  const fullCss = useMemo(() => {
+    const extra = draftOverlay.customCss?.trim()
+      ? `\n\n/* Extra Custom CSS */\n${draftOverlay.customCss.trim()}`
+      : '';
+    return `${compiledCss}${extra}`;
+  }, [compiledCss, draftOverlay.customCss]);
+
+  // Keep preview iframe URL tied only to routing/channel filter so toggling options never causes reload races.
+  const previewIframePath = useMemo(() => {
+    const params = new URLSearchParams();
+    if (urlMode !== 'selected') params.set('mode', urlMode);
+    if (channelScope !== 'all') params.set('channels', channelScope);
+    const qs = params.toString();
+    return qs ? `/overlay?${qs}` : '/overlay';
+  }, [urlMode, channelScope]);
 
   const overlayPath = useMemo(() => {
     const params = new URLSearchParams();
     if (urlMode !== 'selected') params.set('mode', urlMode);
     if (channelScope !== 'all') params.set('channels', channelScope);
-    if (settings.overlay.direction !== 'bottom') params.set('direction', settings.overlay.direction);
-    if (settings.overlay.maxMessages !== 50) params.set('max', String(settings.overlay.maxMessages));
-    if (settings.overlay.fadeSeconds > 0) params.set('fade', String(settings.overlay.fadeSeconds));
-    if (!settings.overlay.showPlatformBadge) params.set('hidePlatform', '1');
-    if (!settings.overlay.showChannelTag) params.set('hideChannel', '1');
-    if (!settings.overlay.showBadges) params.set('hideBadges', '1');
-    if (settings.overlay.showTimestamps) params.set('showTime', '1');
-    if (settings.overlay.showAvatars) params.set('showAvatars', '1');
+    if (draftOverlay.direction !== 'bottom') params.set('direction', draftOverlay.direction);
+    if (draftOverlay.maxMessages !== 50) params.set('max', String(draftOverlay.maxMessages));
+    if (draftOverlay.fadeSeconds > 0) params.set('fade', String(draftOverlay.fadeSeconds));
+    if (!draftOverlay.showPlatformBadge) params.set('hidePlatform', '1');
+    if (!draftOverlay.showChannelTag) params.set('hideChannel', '1');
+    if (!draftOverlay.showBadges) params.set('hideBadges', '1');
+    if (draftOverlay.showTimestamps) params.set('showTime', '1');
+    if (draftOverlay.showAvatars) params.set('showAvatars', '1');
     const qs = params.toString();
     return qs ? `/overlay?${qs}` : '/overlay';
-  }, [urlMode, channelScope, settings.overlay]);
+  }, [urlMode, channelScope, draftOverlay]);
 
   const fullObsUrl = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:4848';
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:4848';
     return `${origin}${overlayPath}`;
   }, [overlayPath]);
+
+  function pushLivePreview(nextOverlay: OverlaySettings) {
+    const nextCompiled = compileOverlayDesignCss(nextOverlay.design);
+    const nextExtra = nextOverlay.customCss?.trim()
+      ? `\n\n/* Extra Custom CSS */\n${nextOverlay.customCss.trim()}`
+      : '';
+    iframeRef.current?.contentWindow?.postMessage(
+      {
+        type: 'chummy_preview_update',
+        overlay: nextOverlay,
+        compiledCss: `${nextCompiled}${nextExtra}`
+      },
+      window.location.origin
+    );
+  }
+
+  function commitOverlayChange(nextOverlay: OverlaySettings) {
+    setDraftOverlay(nextOverlay);
+    pushLivePreview(nextOverlay);
+
+    if (autoApply) {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = null;
+        void saveNow(nextOverlay);
+      }, 320);
+    }
+  }
+
+  async function saveNow(overlayToSave: OverlaySettings = draftOverlay) {
+    setSaving(true);
+    try {
+      await onSaveOverlaySettings(overlayToSave);
+      setStatusNotice('Saved to /overlay');
+      setTimeout(() => setStatusNotice(null), 1800);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function updateOverlayPatch(patch: Partial<OverlaySettings>) {
+    commitOverlayChange({ ...draftOverlay, ...patch });
+  }
+
+  function updateDesignPatch(patch: Partial<OverlayDesignConfig>) {
+    commitOverlayChange({
+      ...draftOverlay,
+      design: {
+        ...draftOverlay.design,
+        ...patch
+      }
+    });
+  }
+
+  function updateBubblePatch(patch: Partial<BubbleDesignConfig>) {
+    updateDesignPatch({
+      bubble: { ...draftOverlay.design.bubble, ...patch }
+    });
+  }
+
+  function updateTypographyPatch(patch: Partial<TypographyDesignConfig>) {
+    updateDesignPatch({
+      typography: { ...draftOverlay.design.typography, ...patch }
+    });
+  }
+
+  function updateVectorPatch(patch: Partial<VectorLayerConfig>) {
+    updateDesignPatch({
+      vector: { ...draftOverlay.design.vector, ...patch }
+    });
+  }
+
+  function updateAnimPatch(patch: Partial<AnimationDesignConfig>) {
+    const nextAnim = { ...draftOverlay.design.anim, ...patch };
+    updateDesignPatch({
+      animation: nextAnim.inAnimation,
+      animationMs: nextAnim.inDurationMs,
+      anim: nextAnim
+    });
+  }
+
+  function updateHighlightPatch(patch: Partial<HighlightDesignConfig>) {
+    const nextHighlight = { ...draftOverlay.design.highlight, ...patch };
+    updateDesignPatch({
+      highlight: nextHighlight,
+      anim: {
+        ...draftOverlay.design.anim,
+        highlightEffect: nextHighlight.effect
+      }
+    });
+  }
+
+  function updateRoleRule(role: ChatterRoleKey, patch: Partial<RoleStyleRule>) {
+    updateDesignPatch({
+      roles: {
+        ...draftOverlay.design.roles,
+        [role]: {
+          ...draftOverlay.design.roles[role],
+          ...patch
+        }
+      }
+    });
+  }
+
+  function resetAllRoles() {
+    updateDesignPatch({
+      roles: structuredClone(DEFAULT_ROLE_STYLES)
+    });
+  }
+
+  function replayInAnimations() {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'chummy_replay_in' },
+      window.location.origin
+    );
+  }
+
+  function triggerExitAnimations() {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'chummy_trigger_exit' },
+      window.location.origin
+    );
+  }
+
+  function applyTheme(themeId: OverlayThemeId) {
+    const theme = OVERLAY_THEMES.find((t) => t.id === themeId);
+    if (!theme) return;
+    const nextDesign: OverlayDesignConfig = {
+      ...DEFAULT_OVERLAY_DESIGN,
+      ...structuredClone(theme.patch),
+      highlight: draftOverlay.design.highlight,
+      roles: draftOverlay.design.roles,
+      filters: draftOverlay.design.filters
+    };
+    commitOverlayChange({
+      ...draftOverlay,
+      design: nextDesign
+    });
+  }
+
+  function resetDesign() {
+    commitOverlayChange({
+      ...draftOverlay,
+      design: structuredClone(DEFAULT_OVERLAY_DESIGN),
+      customCss: ''
+    });
+  }
 
   async function copyText(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedNotice(`${label} copied`);
-      setTimeout(() => setCopiedNotice(null), 2000);
+      setStatusNotice(`${label} copied`);
+      setTimeout(() => setStatusNotice(null), 2000);
     } catch {
-      setCopiedNotice('Copy failed; select and copy manually.');
-    }
-  }
-
-  async function handleSaveCss() {
-    setSaving(true);
-    try {
-      await onSaveOverlaySettings({ customCss: cssDraft });
-      setCopiedNotice('Overlay CSS saved');
-      setTimeout(() => setCopiedNotice(null), 2000);
-    } finally {
-      setSaving(false);
+      setStatusNotice('Copy failed; select and copy manually.');
     }
   }
 
   return (
     <div className="overlay-studio">
       <div className="overlay-config-pane">
-        <div className="studio-card">
-          <h3>OBS Browser Source URL</h3>
-          <p className="setting-desc" style={{ margin: 0 }}>
-            Add a Browser Source in OBS Studio with this URL. Background is transparent by default.
-          </p>
-          <div className="url-copy-row">
-            <input
-              aria-label="OBS Browser Source URL"
-              className="input mono-input"
-              readOnly
-              value={fullObsUrl}
-            />
+        <div className="studio-designer-bar">
+          <div className="designer-subtabs" role="tablist" aria-label="Overlay designer sections">
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={() => void copyText(fullObsUrl, 'OBS URL')}
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'themes'}
+              onClick={() => setDesignerTab('themes')}
             >
-              Copy URL
+              Themes &amp; Filters
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'bubble'}
+              onClick={() => setDesignerTab('bubble')}
+            >
+              Bubble Designer
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'animations'}
+              onClick={() => setDesignerTab('animations')}
+            >
+              In &amp; Out Animations
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'roles'}
+              onClick={() => setDesignerTab('roles')}
+            >
+              Who&apos;s Chatting
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'vector'}
+              onClick={() => setDesignerTab('vector')}
+            >
+              Vector Placement
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'typography'}
+              onClick={() => setDesignerTab('typography')}
+            >
+              Type &amp; Badges
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="subtab-btn"
+              aria-selected={designerTab === 'css'}
+              onClick={() => setDesignerTab('css')}
+            >
+              CSS Output
             </button>
           </div>
-          <div className="option-grid">
-            <label>
-              <span className="setting-desc">Source routing</span>
-              <select
-                className="select"
-                style={{ width: '100%', marginTop: '4px' }}
-                value={urlMode}
-                onChange={(e) => setUrlMode(e.target.value as 'selected' | 'live' | 'all')}
-              >
-                <option value="selected">Selected channels (Live + Manual)</option>
-                <option value="live">Auto-Live channels only</option>
-                <option value="all">All enabled channels</option>
-              </select>
-            </label>
-            <label>
-              <span className="setting-desc">Channel filter</span>
-              <select
-                className="select"
-                style={{ width: '100%', marginTop: '4px' }}
-                value={channelScope}
-                onChange={(e) => setChannelScope(e.target.value)}
-              >
-                <option value="all">Combined (all matching)</option>
-                {channels.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    Only {ch.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </div>
 
-        <div className="studio-card">
-          <h3>Overlay Display Options</h3>
-          <div className="option-grid">
+          <div className="designer-save-bar">
             <label className="inline-check">
               <input
                 type="checkbox"
-                checked={settings.overlay.showPlatformBadge}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({ showPlatformBadge: e.target.checked })
-                }
+                checked={autoApply}
+                onChange={(e) => setAutoApply(e.target.checked)}
               />
-              <span>Platform badge (YT/TW)</span>
+              <span>Auto-apply</span>
             </label>
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={settings.overlay.showChannelTag}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({ showChannelTag: e.target.checked })
-                }
-              />
-              <span>Channel label tag</span>
-            </label>
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={settings.overlay.showBadges}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({ showBadges: e.target.checked })
-                }
-              />
-              <span>User badges</span>
-            </label>
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={settings.overlay.showTimestamps}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({ showTimestamps: e.target.checked })
-                }
-              />
-              <span>Timestamps</span>
-            </label>
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={settings.overlay.showAvatars}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({ showAvatars: e.target.checked })
-                }
-              />
-              <span>Avatars</span>
-            </label>
-            <label>
-              <span className="setting-desc">Stack direction</span>
-              <select
-                className="select"
-                style={{ width: '100%', marginTop: '4px' }}
-                value={settings.overlay.direction}
-                onChange={(e) =>
-                  void onSaveOverlaySettings({
-                    direction: e.target.value as 'bottom' | 'top'
-                  })
-                }
-              >
-                <option value="bottom">Bottom-up</option>
-                <option value="top">Top-down</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <div className="studio-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h3>OBS Custom CSS</h3>
-            {copiedNotice && (
-              <span style={{ fontSize: '12px', color: 'var(--live-text)' }}>{copiedNotice}</span>
-            )}
-          </div>
-          <div className="preset-row">
-            {OBS_CSS_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="btn"
-                onClick={() => setCssDraft(preset.css)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <textarea
-            aria-label="OBS Custom CSS Editor"
-            className="css-textarea"
-            value={cssDraft}
-            onChange={(e) => setCssDraft(e.target.value)}
-            spellCheck={false}
-          />
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => void handleSaveCss()}
+              onClick={() => void saveNow(draftOverlay)}
               disabled={saving}
             >
               {saving ? 'Applying...' : 'Apply to /overlay'}
             </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void copyText(cssDraft, 'Custom CSS')}
-            >
-              Copy CSS for OBS
-            </button>
+            {statusNotice && (
+              <span style={{ fontSize: '12px', color: 'var(--live-text)' }}>{statusNotice}</span>
+            )}
           </div>
-          <ul className="selector-cheatsheet">
-            <li>.chummy-overlay, .chummy-message, .chummy-meta, .chummy-author, .chummy-text</li>
-            <li>.chummy-message[data-platform=&quot;youtube&quot;] / [data-platform=&quot;twitch&quot;]</li>
-            <li>.chummy-message[data-event-type=&quot;superchat&quot;] / [data-channel=&quot;...&quot;]</li>
-            <li>.chummy-platform-badge, .chummy-channel-tag, .chummy-badges, .chummy-emote</li>
-          </ul>
         </div>
+
+        {designerTab === 'themes' && (
+          <ThemesAndFiltersPanel
+            channels={channels}
+            overlay={draftOverlay}
+            urlMode={urlMode}
+            channelScope={channelScope}
+            fullObsUrl={fullObsUrl}
+            onUrlModeChange={setUrlMode}
+            onChannelScopeChange={setChannelScope}
+            onCopyUrl={() => void copyText(fullObsUrl, 'OBS URL')}
+            onApplyTheme={applyTheme}
+            onUpdateOverlay={updateOverlayPatch}
+            onUpdateDesign={updateDesignPatch}
+          />
+        )}
+
+        {designerTab === 'bubble' && (
+          <BubbleDesignerPanel
+            bubble={draftOverlay.design.bubble}
+            onChange={updateBubblePatch}
+          />
+        )}
+
+        {designerTab === 'animations' && (
+          <AnimationDesignerPanel
+            overlay={draftOverlay}
+            onUpdateOverlay={updateOverlayPatch}
+            onUpdateAnim={updateAnimPatch}
+            onUpdateHighlight={updateHighlightPatch}
+            onUpdateDesign={updateDesignPatch}
+            onReplayIn={replayInAnimations}
+            onTriggerExit={triggerExitAnimations}
+          />
+        )}
+
+        {designerTab === 'roles' && (
+          <RoleDesignerPanel
+            roles={draftOverlay.design.roles}
+            onUpdateRole={updateRoleRule}
+            onResetAllRoles={resetAllRoles}
+          />
+        )}
+
+        {designerTab === 'vector' && (
+          <VectorDesignerPanel
+            vector={draftOverlay.design.vector}
+            onChange={updateVectorPatch}
+          />
+        )}
+
+        {designerTab === 'typography' && (
+          <TypographyAndEventsPanel
+            overlay={draftOverlay}
+            onUpdateOverlay={updateOverlayPatch}
+            onUpdateDesign={updateDesignPatch}
+            onUpdateTypography={updateTypographyPatch}
+          />
+        )}
+
+        {designerTab === 'css' && (
+          <CssExportPanel
+            compiledCss={compiledCss}
+            extraCss={draftOverlay.customCss}
+            fullCss={fullCss}
+            onExtraCssChange={(css) => updateOverlayPatch({ customCss: css })}
+            onCopyFullCss={() => void copyText(fullCss, 'Full OBS CSS')}
+            onResetDesign={resetDesign}
+          />
+        )}
       </div>
 
       <div className="overlay-preview-pane">
         <div className="preview-toolbar">
           <div className="toggle-group">
-            <span className="setting-desc">Preview backdrop:</span>
+            <span className="setting-desc">Backdrop:</span>
             <button
               type="button"
               className="switch-btn"
@@ -271,6 +447,14 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             <button
               type="button"
               className="switch-btn"
+              aria-pressed={previewBg === 'scene'}
+              onClick={() => setPreviewBg('scene')}
+            >
+              Scene
+            </button>
+            <button
+              type="button"
+              className="switch-btn"
               aria-pressed={previewBg === 'chroma'}
               onClick={() => setPreviewBg('chroma')}
             >
@@ -280,25 +464,48 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
           <div className="toggle-group">
             <button
               type="button"
+              className="btn btn-primary"
+              onClick={() => void onSendSampleBurst()}
+            >
+              Sample Burst
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={replayInAnimations}
+            >
+              Replay In
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={triggerExitAnimations}
+            >
+              Test Out
+            </button>
+            <button
+              type="button"
               className="btn"
               onClick={() => void onSendTestMessage('youtube', 'superchat')}
             >
-              Send YT Test
+              YT Test
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => void onSendTestMessage('twitch', 'chat')}
             >
-              Send TW Test
+              TW Test
             </button>
           </div>
         </div>
         <div className={`preview-stage bg-${previewBg}`}>
           <iframe
+            ref={iframeRef}
             title="Live OBS Overlay Preview"
             className="preview-iframe"
-            src={overlayPath}
+            src={previewIframePath}
+            onLoad={() => pushLivePreview(draftOverlay)}
           />
         </div>
       </div>

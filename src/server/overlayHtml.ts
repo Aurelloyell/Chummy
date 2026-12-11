@@ -1,4 +1,6 @@
+import { DEFAULT_ROLE_STYLES } from '../shared/overlayPresets.js';
 import { OverlaySettings } from '../shared/types.js';
+import { buildFullOverlayCss } from './configStore.js';
 import { sanitizeCustomCss } from './security.js';
 
 export interface OverlayQueryOptions {
@@ -24,20 +26,39 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
   const showTimestamps = query.showTimestamps ?? settings.showTimestamps;
   const showAvatars = query.showAvatars ?? settings.showAvatars;
 
+  const anim = settings.design?.anim;
+  const roles = settings.design?.roles ?? DEFAULT_ROLE_STYLES;
   const clientConfig = JSON.stringify({
     channelsFilter: query.channelsFilter,
     mode: query.mode,
     direction,
     maxMessages,
     fadeSeconds,
+    outAnimation: anim?.outAnimation ?? 'fade',
+    outDurationMs: anim?.outDurationMs ?? 320,
     showPlatformBadge,
     showChannelTag,
     showBadges,
     showTimestamps,
-    showAvatars
+    showAvatars,
+    avatarSize: settings.avatarSize ?? 22,
+    avatarRadius: settings.avatarRadius ?? 999,
+    hideBots: settings.design?.filters?.hideBots ?? false,
+    botNames: settings.design?.filters?.botNames ?? '',
+    hideCommands: settings.design?.filters?.hideCommands ?? false,
+    enableThirdPartyEmotes: settings.design?.filters?.enableThirdPartyEmotes ?? true,
+    roles,
+    hasQueryDirection: Boolean(query.direction),
+    hasQueryMax: Boolean(query.maxMessages),
+    hasQueryFade: query.fadeSeconds !== undefined,
+    hasQueryPlatform: query.showPlatformBadge !== undefined,
+    hasQueryChannel: query.showChannelTag !== undefined,
+    hasQueryBadges: query.showBadges !== undefined,
+    hasQueryTime: query.showTimestamps !== undefined,
+    hasQueryAvatars: query.showAvatars !== undefined
   });
 
-  const safeCustomCss = sanitizeCustomCss(settings.customCss || '');
+  const compiledAndCustomCss = sanitizeCustomCss(buildFullOverlayCss(settings));
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -50,13 +71,16 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
   --chummy-font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
   --chummy-font-size: 15px;
   --chummy-line-height: 1.4;
-  --chummy-msg-bg: rgba(14, 17, 22, 0.84);
-  --chummy-msg-border: rgba(255, 255, 255, 0.12);
+  --chummy-msg-bg: rgba(14, 17, 22, 0.86);
+  --chummy-msg-border: rgba(255, 255, 255, 0.14);
   --chummy-msg-radius: 8px;
   --chummy-msg-padding: 8px 12px;
   --chummy-msg-gap: 8px;
   --chummy-text-color: #f3f4f6;
   --chummy-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --chummy-emote-scale: 1.35em;
+  --chummy-avatar-size: ${settings.avatarSize ?? 22}px;
+  --chummy-avatar-radius: ${settings.avatarRadius ?? 999}px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -74,11 +98,12 @@ html, body {
 }
 
 .chummy-overlay {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 12px;
+  padding: 16px;
   gap: var(--chummy-msg-gap);
   overflow: hidden;
 }
@@ -92,6 +117,7 @@ html, body {
 }
 
 .chummy-message {
+  position: relative;
   background: var(--chummy-msg-bg);
   border: 1px solid var(--chummy-msg-border);
   border-radius: var(--chummy-msg-radius);
@@ -100,13 +126,6 @@ html, body {
   font-size: var(--chummy-font-size);
   line-height: var(--chummy-line-height);
   word-break: break-word;
-  animation: chummy-enter 160ms ease-out;
-}
-
-.chummy-message[data-event-type="superchat"],
-.chummy-message[data-event-type="cheer"],
-.chummy-message[data-event-type="membership"] {
-  border-left: 3px solid var(--chummy-highlight-color, #f59e0b);
 }
 
 .chummy-meta {
@@ -143,17 +162,38 @@ html, body {
   font-size: 11px;
   font-weight: 600;
   color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.12);
   padding: 1px 6px;
   border-radius: 4px;
 }
 
+.chummy-role-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
 .chummy-avatar {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
+  width: var(--chummy-avatar-size);
+  height: var(--chummy-avatar-size);
+  border-radius: var(--chummy-avatar-radius);
   object-fit: cover;
   vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.chummy-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--chummy-avatar-size) * 0.48);
+  font-weight: 700;
+  color: #0e1116;
+  text-transform: uppercase;
+  line-height: 1;
 }
 
 .chummy-badges {
@@ -190,7 +230,7 @@ html, body {
 
 .chummy-highlight-amount {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 4px;
   padding: 1px 6px;
   border-radius: 4px;
   font-size: 12px;
@@ -205,19 +245,14 @@ html, body {
 }
 
 .chummy-emote {
-  height: 1.35em;
+  height: var(--chummy-emote-scale);
   width: auto;
   vertical-align: middle;
   margin: 0 2px;
 }
-
-@keyframes chummy-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 </style>
 <style id="chummy-server-custom-css">
-${safeCustomCss}
+${compiledAndCustomCss}
 </style>
 </head>
 <body>
@@ -227,20 +262,124 @@ ${safeCustomCss}
     const CONFIG = ${clientConfig};
     const root = document.getElementById('chummy-overlay');
     const channelMap = new Map();
+    const messageBuffer = [];
     const messageNodes = new Map();
 
-    function shouldIncludeChannel(channel) {
-      if (!channel) return true;
-      if (!channel.enabled) return false;
-      if (CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
-        return CONFIG.channelsFilter.includes(channel.id) || CONFIG.channelsFilter.includes(channel.handleOrLogin);
-      }
-      if (CONFIG.mode === 'live') return Boolean(channel.liveState && channel.liveState.isLive);
-      if (CONFIG.mode === 'all') return true;
-      return Boolean(channel.selected);
+    function detectRoleFlags(msg) {
+      const badges = Array.isArray(msg.badges) ? msg.badges : [];
+      const isBroadcaster = badges.some(function (b) { return b.role === 'broadcaster'; });
+      const isMod = badges.some(function (b) { return b.role === 'moderator'; });
+      const isVip = badges.some(function (b) { return b.role === 'vip'; });
+      const isSub = badges.some(function (b) { return b.role === 'subscriber' || b.role === 'member'; });
+      let primaryRole = 'viewer';
+      if (isBroadcaster) primaryRole = 'broadcaster';
+      else if (isMod) primaryRole = 'moderator';
+      else if (isVip) primaryRole = 'vip';
+      else if (isSub) primaryRole = 'subscriber';
+      return {
+        primaryRole: primaryRole,
+        isBroadcaster: isBroadcaster,
+        isMod: isMod,
+        isVip: isVip,
+        isSub: isSub
+      };
     }
 
-    function createMessageNode(msg) {
+    function shouldIncludeMessage(msg) {
+      const ch = channelMap.get(msg.channelId);
+      if (ch) {
+        if (!ch.enabled) return false;
+        if (CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
+          if (!CONFIG.channelsFilter.includes(ch.id) && !CONFIG.channelsFilter.includes(ch.handleOrLogin)) {
+            return false;
+          }
+        } else if (CONFIG.mode === 'live') {
+          if (!ch.liveState || !ch.liveState.isLive) return false;
+        } else if (CONFIG.mode !== 'all') {
+          if (!ch.selected) return false;
+        }
+      } else if (CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
+        if (!CONFIG.channelsFilter.includes(msg.channelId)) return false;
+      }
+
+      const roleInfo = detectRoleFlags(msg);
+      const roleRule = CONFIG.roles && CONFIG.roles[roleInfo.primaryRole];
+      if (roleRule && roleRule.visible === false) {
+        return false;
+      }
+
+      const raw = (msg.rawText || '').trim();
+      if (CONFIG.hideCommands && raw.startsWith('!')) {
+        return false;
+      }
+
+      if (CONFIG.hideBots) {
+        const bots = String(CONFIG.botNames || '')
+          .split(',')
+          .map(function (s) { return s.trim().toLowerCase(); })
+          .filter(Boolean);
+        if (bots.includes(String(msg.author || '').toLowerCase())) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    function isNativeEmoteUrl(url) {
+      return url.includes('jtvnw.net') || url.includes('ggpht.com');
+    }
+
+    function clearAllTimers() {
+      for (const entry of messageNodes.values()) {
+        if (entry.stayTimer) clearTimeout(entry.stayTimer);
+        if (entry.exitTimer) clearTimeout(entry.exitTimer);
+      }
+    }
+
+    function triggerNodeExit(msgId, entry) {
+      if (!entry || !entry.node || !entry.node.parentNode) return;
+      if (entry.stayTimer) {
+        clearTimeout(entry.stayTimer);
+        entry.stayTimer = null;
+      }
+      if (entry.exiting) return;
+      entry.exiting = true;
+
+      if (!CONFIG.outAnimation || CONFIG.outAnimation === 'none') {
+        entry.node.remove();
+        messageNodes.delete(msgId);
+        return;
+      }
+
+      entry.node.classList.add('is-exiting');
+      entry.node.dataset.exiting = 'true';
+      const waitMs = Math.max(80, Number(CONFIG.outDurationMs) || 320);
+      entry.exitTimer = setTimeout(function () {
+        if (entry.node.parentNode) entry.node.remove();
+        messageNodes.delete(msgId);
+      }, waitMs + 30);
+    }
+
+    function scheduleExit(msgId, entry) {
+      if (CONFIG.fadeSeconds <= 0) return;
+      entry.stayTimer = setTimeout(function () {
+        triggerNodeExit(msgId, entry);
+      }, CONFIG.fadeSeconds * 1000);
+    }
+
+    function makeFallbackAvatar(author, color) {
+      const span = document.createElement('span');
+      span.className = 'chummy-avatar chummy-avatar-fallback';
+      span.style.background = color || '#f59e0b';
+      const clean = String(author || '?').replace(/^@/, '');
+      span.textContent = (clean.slice(0, 1) || '?').toUpperCase();
+      span.setAttribute('aria-hidden', 'true');
+      return span;
+    }
+
+    function createMessageNode(msg, staggerIndex) {
+      const roleInfo = detectRoleFlags(msg);
       const el = document.createElement('div');
       el.className = 'chummy-message';
       el.dataset.id = msg.id;
@@ -248,8 +387,24 @@ ${safeCustomCss}
       el.dataset.channel = msg.channelLabel;
       el.dataset.channelId = msg.channelId;
       el.dataset.eventType = msg.eventType || 'chat';
+      el.dataset.role = roleInfo.primaryRole;
+      el.dataset.isBroadcaster = String(roleInfo.isBroadcaster);
+      el.dataset.isMod = String(roleInfo.isMod);
+      el.dataset.isVip = String(roleInfo.isVip);
+      el.dataset.isSub = String(roleInfo.isSub);
+      el.style.setProperty('--chummy-stagger-index', String(Math.min(10, staggerIndex || 0)));
+      if (msg.channelColor) {
+        el.style.setProperty('--chummy-channel-color', msg.channelColor);
+      }
       if (msg.highlightColor) {
         el.style.setProperty('--chummy-highlight-color', msg.highlightColor);
+      }
+
+      if (msg.eventType && msg.eventType !== 'chat') {
+        const fx = document.createElement('span');
+        fx.className = 'chummy-fx-layer';
+        fx.setAttribute('aria-hidden', 'true');
+        el.appendChild(fx);
       }
 
       const meta = document.createElement('span');
@@ -278,12 +433,29 @@ ${safeCustomCss}
         meta.appendChild(tag);
       }
 
-      if (CONFIG.showAvatars && msg.authorAvatar) {
-        const av = document.createElement('img');
-        av.className = 'chummy-avatar';
-        av.src = msg.authorAvatar;
-        av.alt = '';
-        meta.appendChild(av);
+      const roleRule = CONFIG.roles && CONFIG.roles[roleInfo.primaryRole];
+      if (roleRule && roleRule.showRoleTag) {
+        const rTag = document.createElement('span');
+        rTag.className = 'chummy-role-tag';
+        rTag.textContent = roleRule.roleTagLabel || roleInfo.primaryRole.toUpperCase();
+        meta.appendChild(rTag);
+      }
+
+      if (CONFIG.showAvatars) {
+        if (msg.authorAvatar) {
+          const av = document.createElement('img');
+          av.className = 'chummy-avatar';
+          av.src = msg.authorAvatar;
+          av.alt = '';
+          av.onerror = function () {
+            if (av.parentNode) {
+              av.replaceWith(makeFallbackAvatar(msg.author, msg.authorColor));
+            }
+          };
+          meta.appendChild(av);
+        } else {
+          meta.appendChild(makeFallbackAvatar(msg.author, msg.authorColor));
+        }
       }
 
       if (CONFIG.showBadges && Array.isArray(msg.badges) && msg.badges.length > 0) {
@@ -325,14 +497,14 @@ ${safeCustomCss}
       const textSpan = document.createElement('span');
       textSpan.className = 'chummy-text';
       for (const seg of msg.segments || []) {
-        if (seg.type === 'emote' && seg.url) {
+        if (seg.type === 'emote' && seg.url && (CONFIG.enableThirdPartyEmotes || isNativeEmoteUrl(seg.url))) {
           const img = document.createElement('img');
           img.className = 'chummy-emote';
           img.src = seg.url;
           img.alt = seg.name;
           textSpan.appendChild(img);
         } else {
-          textSpan.appendChild(document.createTextNode(seg.text || ''));
+          textSpan.appendChild(document.createTextNode(seg.type === 'emote' ? seg.name : (seg.text || '')));
         }
       }
       el.appendChild(textSpan);
@@ -340,16 +512,35 @@ ${safeCustomCss}
       return el;
     }
 
-    function appendMessage(msg) {
-      if (messageNodes.has(msg.id)) return;
-      const ch = channelMap.get(msg.channelId);
-      if (ch && !shouldIncludeChannel(ch)) return;
-      if (!ch && CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
-        if (!CONFIG.channelsFilter.includes(msg.channelId)) return;
-      }
+    function renderBuffer() {
+      clearAllTimers();
+      root.dataset.direction = CONFIG.direction;
+      root.innerHTML = '';
+      messageNodes.clear();
+      const filtered = messageBuffer.filter(shouldIncludeMessage).slice(-CONFIG.maxMessages);
+      filtered.forEach(function (msg, idx) {
+        const node = createMessageNode(msg, idx);
+        const entry = { node, channelId: msg.channelId, author: msg.author, stayTimer: null, exitTimer: null, exiting: false };
+        messageNodes.set(msg.id, entry);
+        if (CONFIG.direction === 'top') {
+          root.prepend(node);
+        } else {
+          root.appendChild(node);
+        }
+        scheduleExit(msg.id, entry);
+      });
+    }
 
-      const node = createMessageNode(msg);
-      messageNodes.set(msg.id, { node, channelId: msg.channelId, author: msg.author });
+    function appendMessage(msg) {
+      if (!messageBuffer.some((m) => m.id === msg.id)) {
+        messageBuffer.push(msg);
+        if (messageBuffer.length > 300) messageBuffer.shift();
+      }
+      if (messageNodes.has(msg.id) || !shouldIncludeMessage(msg)) return;
+
+      const node = createMessageNode(msg, 0);
+      const entry = { node, channelId: msg.channelId, author: msg.author, stayTimer: null, exitTimer: null, exiting: false };
+      messageNodes.set(msg.id, entry);
 
       if (CONFIG.direction === 'top') {
         root.prepend(node);
@@ -360,23 +551,34 @@ ${safeCustomCss}
       while (root.children.length > CONFIG.maxMessages) {
         const removeEl = CONFIG.direction === 'top' ? root.lastElementChild : root.firstElementChild;
         if (!removeEl) break;
-        messageNodes.delete(removeEl.dataset.id);
+        const oldEntry = messageNodes.get(removeEl.dataset.id);
+        if (oldEntry) {
+          if (oldEntry.stayTimer) clearTimeout(oldEntry.stayTimer);
+          if (oldEntry.exitTimer) clearTimeout(oldEntry.exitTimer);
+          messageNodes.delete(removeEl.dataset.id);
+        }
         removeEl.remove();
       }
 
-      if (CONFIG.fadeSeconds > 0) {
-        setTimeout(() => {
-          if (node.parentNode) {
-            messageNodes.delete(msg.id);
-            node.remove();
-          }
-        }, CONFIG.fadeSeconds * 1000);
-      }
+      scheduleExit(msg.id, entry);
     }
 
     function applyDelete(evt) {
+      for (let i = messageBuffer.length - 1; i >= 0; i--) {
+        const m = messageBuffer[i];
+        if (m.channelId !== evt.channelId) continue;
+        if (
+          evt.clearAll ||
+          (evt.messageId && m.id === evt.messageId) ||
+          (evt.authorName && m.author.toLowerCase() === evt.authorName.toLowerCase())
+        ) {
+          messageBuffer.splice(i, 1);
+        }
+      }
       if (evt.messageId && messageNodes.has(evt.messageId)) {
         const entry = messageNodes.get(evt.messageId);
+        if (entry.stayTimer) clearTimeout(entry.stayTimer);
+        if (entry.exitTimer) clearTimeout(entry.exitTimer);
         entry.node.remove();
         messageNodes.delete(evt.messageId);
         return;
@@ -384,18 +586,69 @@ ${safeCustomCss}
       for (const [id, entry] of messageNodes.entries()) {
         if (entry.channelId !== evt.channelId) continue;
         if (evt.clearAll || (evt.authorName && entry.author.toLowerCase() === evt.authorName.toLowerCase())) {
+          if (entry.stayTimer) clearTimeout(entry.stayTimer);
+          if (entry.exitTimer) clearTimeout(entry.exitTimer);
           entry.node.remove();
           messageNodes.delete(id);
         }
       }
     }
 
-    function applySettings(overlaySettings) {
-      const styleEl = document.getElementById('chummy-server-custom-css');
-      if (styleEl && typeof overlaySettings.customCss === 'string') {
-        styleEl.textContent = overlaySettings.customCss;
+    function applyOverlayUpdate(overlaySettings, fullCssOverride) {
+      if (overlaySettings) {
+        if (!CONFIG.hasQueryDirection && overlaySettings.direction) CONFIG.direction = overlaySettings.direction;
+        if (!CONFIG.hasQueryMax && overlaySettings.maxMessages) CONFIG.maxMessages = overlaySettings.maxMessages;
+        if (!CONFIG.hasQueryFade && typeof overlaySettings.fadeSeconds === 'number') CONFIG.fadeSeconds = overlaySettings.fadeSeconds;
+        if (!CONFIG.hasQueryPlatform && typeof overlaySettings.showPlatformBadge === 'boolean') CONFIG.showPlatformBadge = overlaySettings.showPlatformBadge;
+        if (!CONFIG.hasQueryChannel && typeof overlaySettings.showChannelTag === 'boolean') CONFIG.showChannelTag = overlaySettings.showChannelTag;
+        if (!CONFIG.hasQueryBadges && typeof overlaySettings.showBadges === 'boolean') CONFIG.showBadges = overlaySettings.showBadges;
+        if (!CONFIG.hasQueryTime && typeof overlaySettings.showTimestamps === 'boolean') CONFIG.showTimestamps = overlaySettings.showTimestamps;
+        if (!CONFIG.hasQueryAvatars && typeof overlaySettings.showAvatars === 'boolean') CONFIG.showAvatars = overlaySettings.showAvatars;
+        if (typeof overlaySettings.avatarSize === 'number') {
+          document.documentElement.style.setProperty('--chummy-avatar-size', overlaySettings.avatarSize + 'px');
+        }
+        if (typeof overlaySettings.avatarRadius === 'number') {
+          document.documentElement.style.setProperty('--chummy-avatar-radius', overlaySettings.avatarRadius + 'px');
+        }
+        if (overlaySettings.design) {
+          if (overlaySettings.design.anim) {
+            CONFIG.outAnimation = overlaySettings.design.anim.outAnimation || 'fade';
+            CONFIG.outDurationMs = Number(overlaySettings.design.anim.outDurationMs) || 320;
+          }
+          if (overlaySettings.design.roles) {
+            CONFIG.roles = overlaySettings.design.roles;
+          }
+          if (overlaySettings.design.filters) {
+            CONFIG.hideBots = Boolean(overlaySettings.design.filters.hideBots);
+            CONFIG.botNames = overlaySettings.design.filters.botNames || '';
+            CONFIG.hideCommands = Boolean(overlaySettings.design.filters.hideCommands);
+            CONFIG.enableThirdPartyEmotes = overlaySettings.design.filters.enableThirdPartyEmotes !== false;
+          }
+        }
       }
+      if (typeof fullCssOverride === 'string') {
+        const styleEl = document.getElementById('chummy-server-custom-css');
+        if (styleEl) styleEl.textContent = fullCssOverride;
+      }
+      renderBuffer();
     }
+
+    window.addEventListener('message', function (ev) {
+      if (ev.origin !== window.location.origin) return;
+      if (!ev.data) return;
+      if (ev.data.type === 'chummy_preview_update') {
+        applyOverlayUpdate(ev.data.overlay, ev.data.compiledCss);
+      } else if (ev.data.type === 'chummy_replay_in') {
+        renderBuffer();
+      } else if (ev.data.type === 'chummy_trigger_exit') {
+        const entries = Array.from(messageNodes.entries());
+        entries.forEach(function (pair, idx) {
+          setTimeout(function () {
+            triggerNodeExit(pair[0], pair[1]);
+          }, idx * 70);
+        });
+      }
+    });
 
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -408,22 +661,32 @@ ${safeCustomCss}
             for (const c of evt.data.channels || []) {
               channelMap.set(c.id, c);
             }
-            root.innerHTML = '';
-            messageNodes.clear();
-            applySettings(evt.data.settings.overlay);
-            const recent = (evt.data.messages || []).slice(-CONFIG.maxMessages);
-            for (const m of recent) appendMessage(m);
+            messageBuffer.length = 0;
+            for (const m of evt.data.messages || []) {
+              messageBuffer.push(m);
+            }
+            applyOverlayUpdate(evt.data.settings.overlay);
           } else if (evt.type === 'channel_upsert') {
             channelMap.set(evt.channel.id, evt.channel);
           } else if (evt.type === 'channel_remove') {
             channelMap.delete(evt.channelId);
           } else if (evt.type === 'settings_update') {
-            applySettings(evt.settings.overlay);
+            fetch(location.pathname + location.search)
+              .then(function (r) { return r.text(); })
+              .then(function (html) {
+                const match = html.match(/<style id="chummy-server-custom-css">([\\s\\S]*?)<\\/style>/i);
+                applyOverlayUpdate(evt.settings.overlay, match ? match[1] : undefined);
+              })
+              .catch(function () {
+                applyOverlayUpdate(evt.settings.overlay);
+              });
           } else if (evt.type === 'chat_message') {
             appendMessage(evt.message);
           } else if (evt.type === 'chat_delete') {
             applyDelete(evt);
           } else if (evt.type === 'chat_clear') {
+            clearAllTimers();
+            messageBuffer.length = 0;
             root.innerHTML = '';
             messageNodes.clear();
           }

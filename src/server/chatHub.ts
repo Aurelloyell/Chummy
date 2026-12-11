@@ -3,13 +3,14 @@ import {
   AppSettings,
   ChannelConfig,
   ChannelLiveState,
+  ChatBadge,
   ChatMessage,
   HubSnapshot,
   Platform,
   ServerWsEvent
 } from '../shared/types.js';
 import { parseChannelInput } from './channelParser.js';
-import { ConfigStore, DEFAULT_SETTINGS } from './configStore.js';
+import { ConfigStore, DEFAULT_SETTINGS, mergeAppSettings } from './configStore.js';
 import { sanitizeCustomCss } from './security.js';
 import { TwitchChannelWorker, TwitchMonitorCallbacks } from './twitchMonitor.js';
 import { YouTubeChannelWorker, YouTubeMonitorCallbacks } from './youtubeMonitor.js';
@@ -299,10 +300,64 @@ export class ChatHub {
   }
 
   public async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    const nextOverlay = patch.overlay
+    const mergedOverlay = patch.overlay
       ? {
           ...this.settings.overlay,
           ...patch.overlay,
+          design: patch.overlay.design
+            ? {
+                ...this.settings.overlay.design,
+                ...patch.overlay.design,
+                anim: {
+                  ...this.settings.overlay.design.anim,
+                  ...(patch.overlay.design.anim ?? {})
+                },
+                highlight: {
+                  ...this.settings.overlay.design.highlight,
+                  ...(patch.overlay.design.highlight ?? {})
+                },
+                roles: patch.overlay.design.roles
+                  ? {
+                      broadcaster: {
+                        ...this.settings.overlay.design.roles.broadcaster,
+                        ...(patch.overlay.design.roles.broadcaster ?? {})
+                      },
+                      moderator: {
+                        ...this.settings.overlay.design.roles.moderator,
+                        ...(patch.overlay.design.roles.moderator ?? {})
+                      },
+                      vip: {
+                        ...this.settings.overlay.design.roles.vip,
+                        ...(patch.overlay.design.roles.vip ?? {})
+                      },
+                      subscriber: {
+                        ...this.settings.overlay.design.roles.subscriber,
+                        ...(patch.overlay.design.roles.subscriber ?? {})
+                      },
+                      viewer: {
+                        ...this.settings.overlay.design.roles.viewer,
+                        ...(patch.overlay.design.roles.viewer ?? {})
+                      }
+                    }
+                  : this.settings.overlay.design.roles,
+                bubble: {
+                  ...this.settings.overlay.design.bubble,
+                  ...(patch.overlay.design.bubble ?? {})
+                },
+                typography: {
+                  ...this.settings.overlay.design.typography,
+                  ...(patch.overlay.design.typography ?? {})
+                },
+                vector: {
+                  ...this.settings.overlay.design.vector,
+                  ...(patch.overlay.design.vector ?? {})
+                },
+                filters: {
+                  ...this.settings.overlay.design.filters,
+                  ...(patch.overlay.design.filters ?? {})
+                }
+              }
+            : this.settings.overlay.design,
           customCss:
             typeof patch.overlay.customCss === 'string'
               ? sanitizeCustomCss(patch.overlay.customCss)
@@ -320,13 +375,13 @@ export class ChatHub {
         ? Math.max(50, Math.min(1000, Math.round(patch.maxBufferMessages)))
         : this.settings.maxBufferMessages;
 
-    this.settings = {
+    this.settings = mergeAppSettings({
       ...this.settings,
       ...patch,
       pollIntervalSeconds: pollSeconds,
       maxBufferMessages: maxBuffer,
-      overlay: nextOverlay
-    };
+      overlay: mergedOverlay
+    });
 
     if (this.messages.length > this.settings.maxBufferMessages) {
       this.messages = this.messages.slice(-this.settings.maxBufferMessages);
@@ -392,6 +447,8 @@ export class ChatHub {
     text?: string;
     eventType?: ChatMessage['eventType'];
     highlightAmount?: string;
+    badges?: ChatBadge[];
+    authorAvatar?: string | null;
   }): ChatMessage {
     const requestedPlatform = input.platform;
     const target =
@@ -420,16 +477,87 @@ export class ChatHub {
       eventType: input.eventType || 'chat',
       author: input.author?.trim() || 'StreamTester',
       authorColor: platform === 'youtube' ? '#F59E0B' : '#38BDF8',
-      badges: [{ label: 'Moderator', role: 'moderator' }],
+      authorAvatar: input.authorAvatar !== undefined ? input.authorAvatar : target?.avatarUrl ?? null,
+      badges: input.badges ?? [{ label: 'Moderator', role: 'moderator' }],
       segments: [{ type: 'text', text: input.text?.trim() || 'Testing combined OBS chat overlay styling!' }],
       rawText: input.text?.trim() || 'Testing combined OBS chat overlay styling!',
       highlightAmount: input.highlightAmount,
-      highlightColor: input.eventType === 'superchat' ? '#D97706' : input.eventType === 'cheer' ? '#7C3AED' : undefined,
+      highlightColor: input.eventType === 'superchat' ? '#D97706' : input.eventType === 'cheer' ? '#7C3AED' : input.eventType === 'membership' ? '#047857' : undefined,
       timestamp: Date.now()
     };
 
     this.appendMessages([message], true);
     return message;
+  }
+
+  public pushSampleBurst(): ChatMessage[] {
+    const now = Date.now();
+    const samples: Array<Parameters<ChatHub['pushSyntheticMessage']>[0]> = [
+      {
+        platform: 'youtube',
+        author: 'StreamerHost',
+        text: 'Welcome to the multi-stream! Drop questions here.',
+        eventType: 'chat',
+        badges: [{ label: 'Owner', role: 'broadcaster' }]
+      },
+      {
+        platform: 'twitch',
+        author: 'ModKestrel',
+        text: 'Reminder: keep chat friendly.',
+        eventType: 'chat',
+        badges: [{ label: 'Moderator', role: 'moderator' }]
+      },
+      {
+        platform: 'twitch',
+        author: 'VipNova',
+        text: 'VIP check-in from Twitch!',
+        eventType: 'chat',
+        badges: [{ label: 'VIP', role: 'vip' }]
+      },
+      {
+        platform: 'youtube',
+        author: 'SubMochi',
+        text: 'Member since day one!',
+        eventType: 'chat',
+        badges: [{ label: 'Member', role: 'member' }]
+      },
+      {
+        platform: 'youtube',
+        author: 'SuperFan',
+        text: 'Testing Super Chat shimmer & styling across bubbles!',
+        eventType: 'superchat',
+        highlightAmount: '$5.00',
+        badges: [{ label: 'Member', role: 'member' }]
+      },
+      {
+        platform: 'twitch',
+        author: 'CheerPal',
+        text: 'Hype cheer test for OBS custom CSS!',
+        eventType: 'cheer',
+        highlightAmount: '500 Bits',
+        badges: [{ label: 'Subscriber', role: 'subscriber' }]
+      },
+      {
+        platform: 'twitch',
+        author: 'Nightbot',
+        text: 'Follow on socials for stream updates.',
+        eventType: 'chat',
+        badges: []
+      },
+      {
+        platform: 'twitch',
+        author: 'CommandUser',
+        text: '!discord',
+        eventType: 'chat',
+        badges: []
+      }
+    ];
+
+    return samples.map((s, idx) => {
+      const msg = this.pushSyntheticMessage(s);
+      msg.timestamp = now + idx * 100;
+      return msg;
+    });
   }
 
   public clearMessages(): void {

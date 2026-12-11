@@ -7,6 +7,7 @@ import {
   ChatSegment
 } from '../shared/types.js';
 import { isAllowedFetchUrl, sanitizeCssColor, sanitizeImageUrl } from './security.js';
+import { applyThirdPartyEmotes, EmoteMap, ThirdPartyEmoteCache } from './thirdPartyEmotes.js';
 import { pickAuthorColor } from './youtubeMonitor.js';
 
 const TWITCH_GQL_URL = 'https://gql.twitch.tv/gql';
@@ -15,6 +16,7 @@ const TWITCH_IRC_WS = 'wss://irc-ws.chat.twitch.tv:443';
 
 export interface ParsedTwitchStatus {
   exists: boolean;
+  userId: string | null;
   isLive: boolean;
   displayName: string | null;
   avatarUrl: string | null;
@@ -28,6 +30,7 @@ export function parseTwitchGqlResponse(payload: any): ParsedTwitchStatus {
   if (!user) {
     return {
       exists: false,
+      userId: null,
       isLive: false,
       displayName: null,
       avatarUrl: null,
@@ -44,6 +47,7 @@ export function parseTwitchGqlResponse(payload: any): ParsedTwitchStatus {
 
   return {
     exists: true,
+    userId: typeof user.id === 'string' ? user.id : null,
     isLive: Boolean(stream && stream.id),
     displayName: typeof user.displayName === 'string' ? user.displayName : user.login || null,
     avatarUrl: sanitizeImageUrl(user.profileImageURL) ?? null,
@@ -59,6 +63,7 @@ export function parseTwitchHtmlFallback(html: string): ParsedTwitchStatus {
   const imgMatch = html.match(/<meta property="og:image" content="([^"]*)"/i);
   return {
     exists: !html.includes('Time Machine') && html.length > 500,
+    userId: null,
     isLive,
     displayName: null,
     avatarUrl: sanitizeImageUrl(imgMatch?.[1]) ?? null,
@@ -168,7 +173,8 @@ export type ParsedTwitchIrcEvent =
 
 export function parseTwitchIrcLine(
   rawLine: string,
-  channel: Pick<ChannelConfig, 'id' | 'displayName' | 'accentColor'>
+  channel: Pick<ChannelConfig, 'id' | 'displayName' | 'accentColor'>,
+  thirdPartyEmotes?: EmoteMap
 ): ParsedTwitchIrcEvent {
   const line = rawLine.replace(/\r?\n$/, '');
   if (!line) return null;
@@ -273,7 +279,9 @@ export function parseTwitchIrcLine(
       authorId: tags['user-id'],
       authorColor: sanitizeCssColor(tags['color'], pickAuthorColor(author)),
       badges: parseTwitchBadges(tags['badges']),
-      segments: parseTwitchEmoteSegments(text, tags['emotes']),
+      segments: thirdPartyEmotes
+        ? applyThirdPartyEmotes(parseTwitchEmoteSegments(text, tags['emotes']), thirdPartyEmotes)
+        : parseTwitchEmoteSegments(text, tags['emotes']),
       rawText: text,
       highlightAmount: bits > 0 ? `${bits} Bits` : undefined,
       highlightColor: bits > 0 ? '#7C3AED' : undefined,
@@ -300,6 +308,10 @@ export class TwitchChannelWorker {
   private shouldRun = false;
   private backoffMs = 2000;
   private checkInFlight = false;
+  private twitchUserId: string | null = null;
+  private static emoteCache = new ThirdPartyEmoteCache();
+  private static chatterAvatarCache = new Map<string, string | null>();
+  private static pendingAvatarFetches = new Set<string>();
 
   constructor(channel: ChannelConfig, callbacks: TwitchMonitorCallbacks) {
     this.channel = channel;
@@ -385,6 +397,11 @@ export class TwitchChannelWorker {
         return errState;
       }
 
+      if (parsed.userId) {
+        this.twitchUserId = parsed.userId;
+        void TwitchChannelWorker.emoteCache.loadChannelEmotes(parsed.userId);
+      }
+
       const nextState: ChannelLiveState = {
         status: parsed.isLive ? 'live' : 'offline',
         isLive: parsed.isLive,
@@ -465,6 +482,7 @@ export class TwitchChannelWorker {
 
     ws.on('open', () => {
       this.backoffMs = 2000;
+      void TwitchChannelWorker.emoteCache.ensureGlobalLoaded();
       const anonNum = Math.floor(10000 + Math.random() * 89999);
       ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
       ws.send('PASS SCHMOOPIIE');
@@ -477,13 +495,21 @@ export class TwitchChannelWorker {
       const text = typeof data === 'string' ? data : data.toString('utf8');
       for (const line of text.split(/\r?\n/)) {
         if (!line) continue;
-        const parsed = parseTwitchIrcLine(line, this.channel);
+        const emotes = TwitchChannelWorker.emoteCache.getEmotesForUser(this.twitchUserId);
+        const parsed = parseTwitchIrcLine(line, this.channel, emotes);
         if (!parsed) continue;
         if (parsed.type === 'ping') {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(`PONG ${parsed.payload}`);
           }
         } else if (parsed.type === 'message') {
+          const login = parsed.message.author.toLowerCase();
+          const cachedAv = TwitchChannelWorker.chatterAvatarCache.get(login);
+          if (cachedAv) {
+            parsed.message.authorAvatar = cachedAv;
+          } else if (!TwitchChannelWorker.pendingAvatarFetches.has(login)) {
+            void this.fetchChatterAvatar(login);
+          }
           this.callbacks.onMessage(parsed.message);
         } else if (parsed.type === 'delete_message') {
           this.callbacks.onDelete({ channelId: parsed.channelId, messageId: parsed.messageId });
@@ -516,5 +542,39 @@ export class TwitchChannelWorker {
         this.backoffMs = Math.min(this.backoffMs * 2, 30000);
       }
     });
+  }
+
+  private async fetchChatterAvatar(login: string): Promise<void> {
+    if (!/^[a-z0-9_]{2,25}$/.test(login)) return;
+    if (TwitchChannelWorker.chatterAvatarCache.has(login)) return;
+    if (TwitchChannelWorker.pendingAvatarFetches.size >= 4) return;
+    TwitchChannelWorker.pendingAvatarFetches.add(login);
+    try {
+      const res = await fetch(TWITCH_GQL_URL, {
+        method: 'POST',
+        headers: {
+          'Client-ID': TWITCH_WEB_CLIENT_ID,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          query: 'query($login: String!) { user(login: $login) { profileImageURL(width: 70) } }',
+          variables: { login }
+        }),
+        signal: AbortSignal.timeout(3000)
+      });
+      if (res.ok) {
+        const json = (await res.json()) as any;
+        const url = sanitizeImageUrl(json?.data?.user?.profileImageURL) ?? null;
+        if (TwitchChannelWorker.chatterAvatarCache.size > 500) {
+          const oldest = TwitchChannelWorker.chatterAvatarCache.keys().next().value;
+          if (oldest) TwitchChannelWorker.chatterAvatarCache.delete(oldest);
+        }
+        TwitchChannelWorker.chatterAvatarCache.set(login, url);
+      }
+    } catch {
+      TwitchChannelWorker.chatterAvatarCache.set(login, null);
+    } finally {
+      TwitchChannelWorker.pendingAvatarFetches.delete(login);
+    }
   }
 }

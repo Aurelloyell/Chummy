@@ -1,4 +1,5 @@
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { Express } from 'express';
@@ -116,6 +117,11 @@ export async function createChummyServer(options?: {
     res.status(201).json({ message });
   });
 
+  app.post('/api/test-burst', (_req, res) => {
+    const messages = hub.pushSampleBurst();
+    res.status(201).json({ messages });
+  });
+
   app.post('/api/messages/clear', (_req, res) => {
     hub.clearMessages();
     res.json({ ok: true });
@@ -205,7 +211,19 @@ if (isEntryPoint) {
     .then(({ server, close }) => {
       server.listen(port, host, () => {
         console.log(`Chummy server listening on http://${host}:${port}`);
-        console.log(`OBS Browser Source URL: http://${host}:${port}/overlay`);
+        if (host === '0.0.0.0') {
+          const nets = os.networkInterfaces();
+          for (const entries of Object.values(nets)) {
+            for (const net of entries || []) {
+              if (net.family === 'IPv4' && !net.internal) {
+                console.log(`LAN Dashboard: http://${net.address}:${port}`);
+                console.log(`LAN OBS URL:   http://${net.address}:${port}/overlay`);
+              }
+            }
+          }
+        } else {
+          console.log(`OBS Browser Source URL: http://${host}:${port}/overlay`);
+        }
       });
 
       const shutdown = () => {

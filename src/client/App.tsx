@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets';
 import {
   AppSettings,
   ChannelConfig,
@@ -27,6 +28,9 @@ const DEFAULT_CLIENT_SETTINGS: AppSettings = {
     showBadges: true,
     showTimestamps: false,
     showAvatars: false,
+    avatarSize: 22,
+    avatarRadius: 999,
+    design: structuredClone(DEFAULT_OVERLAY_DESIGN),
     customCss: ''
   }
 };
@@ -256,6 +260,10 @@ export const App: React.FC = () => {
     });
   }
 
+  async function handleSendSampleBurst() {
+    await apiJson('/api/test-burst', { method: 'POST' });
+  }
+
   async function handleClearMessages() {
     await apiJson('/api/messages/clear', { method: 'POST' });
   }
@@ -423,6 +431,7 @@ export const App: React.FC = () => {
               settings={settings}
               onSaveOverlaySettings={handleSaveOverlaySettings}
               onSendTestMessage={handleSendTestMessage}
+              onSendSampleBurst={handleSendSampleBurst}
             />
           )}
         </section>

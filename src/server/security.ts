@@ -5,7 +5,10 @@ const ALLOWED_FETCH_HOSTS = new Set([
   'youtu.be',
   'www.twitch.tv',
   'twitch.tv',
-  'gql.twitch.tv'
+  'gql.twitch.tv',
+  '7tv.io',
+  'api.betterttv.net',
+  'api.frankerfacez.com'
 ]);
 
 const ALLOWED_IMAGE_HOSTS = [
@@ -15,7 +18,10 @@ const ALLOWED_IMAGE_HOSTS = [
   'yt3.ggpht.com',
   'yt4.ggpht.com',
   '.jtvnw.net',
-  'static-cdn.jtvnw.net'
+  'static-cdn.jtvnw.net',
+  'cdn.7tv.app',
+  'cdn.betterttv.net',
+  'cdn.frankerfacez.com'
 ];
 
 export function isAllowedFetchUrl(rawUrl: string): boolean {
@@ -31,7 +37,8 @@ export function isAllowedFetchUrl(rawUrl: string): boolean {
 export function sanitizeImageUrl(rawUrl: string | null | undefined): string | undefined {
   if (!rawUrl) return undefined;
   try {
-    const parsed = new URL(rawUrl);
+    const normalized = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
+    const parsed = new URL(normalized);
     if (parsed.protocol !== 'https:') return undefined;
     const host = parsed.hostname.toLowerCase();
     const ok = ALLOWED_IMAGE_HOSTS.some((suffix) =>

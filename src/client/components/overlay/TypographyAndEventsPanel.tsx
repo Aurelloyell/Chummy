@@ -1,0 +1,226 @@
+import React from 'react';
+import {
+  OverlayDesignConfig,
+  OverlaySettings,
+  TypographyDesignConfig
+} from '../../../shared/types';
+
+interface TypographyAndEventsPanelProps {
+  overlay: OverlaySettings;
+  onUpdateOverlay: (patch: Partial<OverlaySettings>) => void;
+  onUpdateDesign: (patch: Partial<OverlayDesignConfig>) => void;
+  onUpdateTypography: (patch: Partial<TypographyDesignConfig>) => void;
+}
+
+export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> = ({
+  overlay,
+  onUpdateOverlay,
+  onUpdateTypography
+}) => {
+  const { design } = overlay;
+  const { typography } = design;
+
+  return (
+    <div className="studio-section-stack">
+      <div className="studio-card">
+        <h3>Typography &amp; Text</h3>
+        <div className="option-grid">
+          <label>
+            <span className="setting-desc">Font family</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={typography.fontPreset}
+              onChange={(e) =>
+                onUpdateTypography({
+                  fontPreset: e.target.value as TypographyDesignConfig['fontPreset']
+                })
+              }
+            >
+              <option value="sans">Clean Sans (Plus Jakarta)</option>
+              <option value="rounded">Rounded (Nunito)</option>
+              <option value="mono">Monospace (IBM Plex Mono)</option>
+              <option value="serif">Serif (Merriweather)</option>
+              <option value="pixel">Pixel (Press Start 2P)</option>
+              <option value="custom">Custom Google Font</option>
+            </select>
+          </label>
+
+          {typography.fontPreset === 'custom' && (
+            <label>
+              <span className="setting-desc">Google Font name</span>
+              <input
+                type="text"
+                className="input"
+                style={{ marginTop: '4px' }}
+                placeholder="e.g. Fredoka, Space Grotesk"
+                value={typography.customFontName}
+                onChange={(e) => onUpdateTypography({ customFontName: e.target.value })}
+              />
+            </label>
+          )}
+
+          <label className="range-row">
+            <span>Font size: {typography.fontSize}px</span>
+            <input
+              type="range"
+              min={11}
+              max={34}
+              value={typography.fontSize}
+              onChange={(e) => onUpdateTypography({ fontSize: Number(e.target.value) })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Emote scale: {typography.emoteScale.toFixed(2)}em</span>
+            <input
+              type="range"
+              min={10}
+              max={26}
+              value={Math.round(typography.emoteScale * 10)}
+              onChange={(e) =>
+                onUpdateTypography({ emoteScale: Number(e.target.value) / 10 })
+              }
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Message text color</span>
+            <input
+              type="color"
+              className="color-input"
+              value={typography.textColor}
+              onChange={(e) => onUpdateTypography({ textColor: e.target.value })}
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Author color mode</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={typography.authorColorMode}
+              onChange={(e) =>
+                onUpdateTypography({
+                  authorColorMode: e.target.value as 'user' | 'custom'
+                })
+              }
+            >
+              <option value="user">Per-user / platform color</option>
+              <option value="custom">Uniform custom color</option>
+            </select>
+          </label>
+          {typography.authorColorMode === 'custom' && (
+            <label>
+              <span className="setting-desc">Author color</span>
+              <input
+                type="color"
+                className="color-input"
+                value={typography.authorCustomColor}
+                onChange={(e) => onUpdateTypography({ authorCustomColor: e.target.value })}
+              />
+            </label>
+          )}
+        </div>
+
+        <div className="option-grid" style={{ marginTop: '6px' }}>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={typography.textOutline}
+              onChange={(e) => onUpdateTypography({ textOutline: e.target.checked })}
+            />
+            <span>1px text outline</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={typography.textShadow}
+              onChange={(e) => onUpdateTypography({ textShadow: e.target.checked })}
+            />
+            <span>Text drop shadow</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={typography.authorBold}
+              onChange={(e) => onUpdateTypography({ authorBold: e.target.checked })}
+            />
+            <span>Bold usernames</span>
+          </label>
+        </div>
+      </div>
+
+      <div className="studio-card">
+        <h3>Visible Elements &amp; Avatars</h3>
+        <div className="option-grid">
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={overlay.showPlatformBadge}
+              onChange={(e) => onUpdateOverlay({ showPlatformBadge: e.target.checked })}
+            />
+            <span>Platform badge (YT/TW)</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={overlay.showChannelTag}
+              onChange={(e) => onUpdateOverlay({ showChannelTag: e.target.checked })}
+            />
+            <span>Channel label tag</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={overlay.showBadges}
+              onChange={(e) => onUpdateOverlay({ showBadges: e.target.checked })}
+            />
+            <span>User badges</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={overlay.showTimestamps}
+              onChange={(e) => onUpdateOverlay({ showTimestamps: e.target.checked })}
+            />
+            <span>Timestamps</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={overlay.showAvatars}
+              onChange={(e) => onUpdateOverlay({ showAvatars: e.target.checked })}
+            />
+            <span>User avatars</span>
+          </label>
+        </div>
+
+        {overlay.showAvatars && (
+          <div className="option-grid" style={{ marginTop: '6px' }}>
+            <label className="range-row">
+              <span>Avatar size: {overlay.avatarSize}px</span>
+              <input
+                type="range"
+                min={14}
+                max={42}
+                value={overlay.avatarSize}
+                onChange={(e) => onUpdateOverlay({ avatarSize: Number(e.target.value) })}
+              />
+            </label>
+            <label className="range-row">
+              <span>Avatar radius: {overlay.avatarRadius}px</span>
+              <input
+                type="range"
+                min={0}
+                max={999}
+                value={Math.min(24, overlay.avatarRadius)}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onUpdateOverlay({ avatarRadius: val >= 24 ? 999 : val });
+                }}
+              />
+            </label>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

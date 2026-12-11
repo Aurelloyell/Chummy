@@ -68,6 +68,188 @@ export interface ChatMessage {
   deleted?: boolean;
 }
 
+export type OverlayThemeId =
+  | 'broadcast-dark'
+  | 'classic'
+  | 'bubbles'
+  | 'outline'
+  | 'neon'
+  | 'light-cards'
+  | 'pixel'
+  | 'vtuber-pastel';
+
+export type BubbleLayoutMode = 'inline' | 'stacked' | 'split-pill';
+export type BubbleTailPosition = 'none' | 'left-top' | 'left-bottom' | 'right-bottom' | 'top-left';
+
+export type OverlayAnimationType =
+  | 'none'
+  | 'fade'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'pop'
+  | 'bounce'
+  | 'flip-x'
+  | 'zoom-blur';
+
+export type OutAnimationType =
+  | 'none'
+  | 'fade'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'shrink'
+  | 'blur-out'
+  | 'flip-out';
+
+export type AnimationEasingId = 'smooth' | 'spring' | 'snappy' | 'ease-in-out' | 'linear';
+
+export type HighlightAnimationEffect =
+  | 'none'
+  | 'shimmer-sweep'
+  | 'double-pop'
+  | 'glow-flash'
+  | 'border-pulse'
+  | 'rainbow-edge';
+
+export interface HighlightDesignConfig {
+  effect: HighlightAnimationEffect;
+  repeatCount: '1' | '2' | '3' | 'infinite';
+  durationMs: number;
+  intensity: number;
+  tintBubble: boolean;
+  tintOpacity: number;
+  badgeStyle: 'pill' | 'outline' | 'glow';
+}
+
+export interface AnimationDesignConfig {
+  inAnimation: OverlayAnimationType;
+  inDurationMs: number;
+  inDistancePx: number;
+  inEasing: AnimationEasingId;
+  outAnimation: OutAnimationType;
+  outDurationMs: number;
+  outDistancePx: number;
+  outEasing: AnimationEasingId;
+  staggerMs: number;
+  highlightEffect: HighlightAnimationEffect;
+  smoothExitCollapse: boolean;
+}
+
+export type ChatterRoleKey = 'broadcaster' | 'moderator' | 'vip' | 'subscriber' | 'viewer';
+
+export interface RoleStyleRule {
+  visible: boolean;
+  showRoleTag: boolean;
+  roleTagLabel: string;
+  overrideNameColor: boolean;
+  nameColor: string;
+  overrideBubbleBg: boolean;
+  bubbleBgColor: string;
+  bubbleBgOpacity: number;
+  overrideBorder: boolean;
+  borderColor: string;
+  borderWidth: number;
+  overrideTextColor: boolean;
+  textColor: string;
+  scale: number;
+}
+
+export type RoleStylesConfig = Record<ChatterRoleKey, RoleStyleRule>;
+
+export type VectorTarget = 'message' | 'overlay';
+export type VectorAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center-left' | 'center-right';
+export type VectorCondition = 'all' | 'youtube' | 'twitch' | 'highlight';
+
+export interface BubbleDesignConfig {
+  layoutMode: BubbleLayoutMode;
+  align: 'left' | 'right';
+  widthMode: 'full' | 'hug';
+  fillMode: 'solid' | 'gradient';
+  bgColor: string;
+  bgOpacity: number;
+  gradientColorEnd: string;
+  gradientAngle: number;
+  backdropBlur: number;
+  borderWidth: number;
+  borderStyle: 'solid' | 'dashed' | 'double';
+  borderColor: string;
+  borderOpacity: number;
+  radiusTopLeft: number;
+  radiusTopRight: number;
+  radiusBottomRight: number;
+  radiusBottomLeft: number;
+  paddingY: number;
+  paddingX: number;
+  gap: number;
+  shadowEnabled: boolean;
+  shadowBlur: number;
+  shadowOpacity: number;
+  accentStripeMode: 'none' | 'platform' | 'channel' | 'custom';
+  accentStripeWidth: number;
+  accentStripeColor: string;
+  tailPosition: BubbleTailPosition;
+  tailSize: number;
+  headerBgColor: string;
+  headerBgOpacity: number;
+  headerRadius: number;
+}
+
+export interface VectorLayerConfig {
+  enabled: boolean;
+  presetId: string;
+  customSvg: string;
+  target: VectorTarget;
+  anchor: VectorAnchor;
+  condition: VectorCondition;
+  color: string;
+  size: number;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+  opacity: number;
+}
+
+export interface TypographyDesignConfig {
+  fontPreset: 'sans' | 'rounded' | 'mono' | 'serif' | 'pixel' | 'custom';
+  customFontName: string;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  textColor: string;
+  textOutline: boolean;
+  textShadow: boolean;
+  authorColorMode: 'user' | 'custom';
+  authorCustomColor: string;
+  authorBold: boolean;
+  emoteScale: number;
+}
+
+export interface OverlayFilterConfig {
+  hideBots: boolean;
+  botNames: string;
+  hideCommands: boolean;
+  enableThirdPartyEmotes: boolean;
+}
+
+export interface OverlayDesignConfig {
+  themeId: OverlayThemeId;
+  animation: OverlayAnimationType;
+  animationMs: number;
+  anim: AnimationDesignConfig;
+  highlight: HighlightDesignConfig;
+  roles: RoleStylesConfig;
+  bubble: BubbleDesignConfig;
+  typography: TypographyDesignConfig;
+  vector: VectorLayerConfig;
+  filters: OverlayFilterConfig;
+  superchatBgColor: string;
+  cheerBgColor: string;
+  membershipBgColor: string;
+}
+
 export interface OverlaySettings {
   direction: 'bottom' | 'top';
   maxMessages: number;
@@ -77,6 +259,9 @@ export interface OverlaySettings {
   showBadges: boolean;
   showTimestamps: boolean;
   showAvatars: boolean;
+  avatarSize: number;
+  avatarRadius: number;
+  design: OverlayDesignConfig;
   customCss: string;
 }
 
