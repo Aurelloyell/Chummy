@@ -1,3 +1,4 @@
+import { badgeIconForRole } from '../shared/badgeIcons.js';
 import {
   ChannelConfig,
   ChannelLiveState,
@@ -303,7 +304,11 @@ function parseYouTubeBadges(rawBadges: any[] | undefined): ChatBadge[] {
     else if (iconType === 'VERIFIED') role = 'staff';
     else if (/member/i.test(tooltip) || iconUrl) role = 'member';
 
-    badges.push({ label: tooltip, iconUrl, role });
+    badges.push({
+      label: tooltip,
+      iconUrl: iconUrl || badgeIconForRole(role),
+      role
+    });
   }
 
   return badges;

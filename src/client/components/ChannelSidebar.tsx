@@ -1,6 +1,36 @@
 import React, { useState } from 'react';
 import { ChannelConfig, Platform } from '../../shared/types';
 
+const ChannelAvatar: React.FC<{ channel: ChannelConfig }> = ({ channel }) => {
+  const [failed, setFailed] = useState(false);
+
+  React.useEffect(() => {
+    setFailed(false);
+  }, [channel.avatarUrl]);
+
+  if (channel.avatarUrl && !failed) {
+    return (
+      <img
+        className="channel-avatar"
+        src={channel.avatarUrl}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <span
+      className="channel-avatar-fallback"
+      style={{ background: channel.platform === 'youtube' ? '#DC2626' : '#7C3AED' }}
+      aria-hidden="true"
+    >
+      {channel.displayName.slice(0, 1).toUpperCase()}
+    </span>
+  );
+};
+
 interface ChannelSidebarProps {
   channels: ChannelConfig[];
   loading: boolean;
@@ -160,17 +190,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               >
                 <div className="channel-card-top">
                   <div className="channel-identity">
-                    {ch.avatarUrl ? (
-                      <img className="channel-avatar" src={ch.avatarUrl} alt="" />
-                    ) : (
-                      <span
-                        className="channel-avatar-fallback"
-                        style={{ background: ch.platform === 'youtube' ? '#DC2626' : '#7C3AED' }}
-                        aria-hidden="true"
-                      >
-                        {ch.displayName.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
+                    <ChannelAvatar channel={ch} />
                     <div className="channel-names">
                       <div className="channel-name-line">
                         <span className="channel-display-name" title={ch.displayName}>

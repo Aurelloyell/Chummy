@@ -1,18 +1,44 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChannelConfig, ChatMessage, Platform } from '../../shared/types';
+import { badgeRoleKey, resolveBadgeIcon } from '../../shared/badgeIcons';
+import { formatShortcut } from '../../shared/shortcuts';
+import {
+  ChannelConfig,
+  ChatMessage,
+  OverlaySettings,
+  Platform
+} from '../../shared/types';
+import { ChatAvatar } from './ChatAvatar';
 
 interface CombinedChatFeedProps {
   channels: ChannelConfig[];
   messages: ChatMessage[];
+  overlay: OverlaySettings;
   connected: boolean;
+  pinnedOpen: boolean;
+  pinnedSupported: boolean;
+  pinShortcut: string;
+  pinNotice: string | null;
+  onTogglePinnedChat: () => void;
   onClearMessages: () => Promise<void>;
   onSendTestMessage: (platform: Platform, eventType: ChatMessage['eventType']) => Promise<void>;
+}
+
+function badgeLabel(label: string, role: string): string {
+  if (role === 'broadcaster') return 'HOST';
+  if (role === 'moderator') return 'MOD';
+  return label || 'Badge';
 }
 
 export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
   channels,
   messages,
+  overlay,
   connected,
+  pinnedOpen,
+  pinnedSupported,
+  pinShortcut,
+  pinNotice,
+  onTogglePinnedChat,
   onClearMessages,
   onSendTestMessage
 }) => {
@@ -21,6 +47,10 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
   const [search, setSearch] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
   const feedRef = useRef<HTMLDivElement | null>(null);
+
+  const badgeMode = overlay.badgeDisplayMode ?? 'auto';
+  const roleRules = overlay.design?.roles;
+  const showAuthorColon = overlay.design?.bubble?.metaShowColon !== false;
 
   const selectedChannelIds = useMemo(
     () => new Set(channels.filter((c) => c.enabled && c.selected).map((c) => c.id)),
@@ -109,6 +139,19 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
         <div className="toggle-group">
           <button
             type="button"
+            className={`btn pin-toggle-btn ${pinnedOpen ? 'is-active' : ''}`}
+            aria-pressed={pinnedOpen}
+            onClick={onTogglePinnedChat}
+            title={`${pinnedOpen ? 'Unpin' : 'Pin'} combined chat (${formatShortcut(pinShortcut)})`}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.5 3.5l6 6-2.4 1.1a4 4 0 0 0-1.9 1.6l-2.1 3.3 3 3-1.4 1.4-3-3-3.3 2.1a4 4 0 0 0-1.6 1.9L7.5 20.5l-6-6 1.1-2.4a4 4 0 0 1 1.6-1.9l3.3-2.1-3-3 1.4-1.4 3 3 2.1-3.3a4 4 0 0 1 1.9-1.6L14.5 3.5z" />
+            </svg>
+            {pinnedOpen ? 'Pinned' : 'Pin chat'}
+            <kbd>{formatShortcut(pinShortcut)}</kbd>
+          </button>
+          <button
+            type="button"
             className="btn"
             aria-pressed={autoScroll}
             onClick={() => setAutoScroll((v) => !v)}
@@ -134,6 +177,13 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
           </button>
         </div>
       </div>
+
+      {pinNotice && (
+        <div className="pin-notice" role="status">
+          {pinNotice}
+          {!pinnedSupported && ' Document Picture-in-Picture is unavailable here, so a regular popout window is used.'}
+        </div>
+      )}
 
       <div className="chat-feed" ref={feedRef} role="log" aria-live="polite">
         {!connected ? (
@@ -172,45 +222,75 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
           filteredMessages.map((msg) => (
             <div
               key={msg.id}
-              className={`chat-row ${msg.eventType !== 'chat' ? 'is-highlight' : ''}`}
+              className={`chat-row ${msg.eventType !== 'chat' ? `is-highlight is-${msg.eventType}` : ''}`}
+              data-event={msg.eventType}
+              style={
+                {
+                  '--row-accent': msg.highlightColor || msg.channelColor
+                } as React.CSSProperties
+              }
             >
-              <span className="chat-row-meta">
-                <span className="chat-time">
-                  {new Date(msg.timestamp).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </span>
-                <span className={`platform-pill ${msg.platform}`}>
-                  {msg.platform === 'youtube' ? 'YT' : 'TW'}
-                </span>
-                <span className="chat-channel-tag">{msg.channelLabel}</span>
-                {msg.badges.map((b, idx) => (
-                  <span key={`${msg.id}-b-${idx}`} className="chat-badge-chip">
-                    {b.role === 'broadcaster' ? 'HOST' : b.role === 'moderator' ? 'MOD' : b.label}
+              <ChatAvatar message={msg} displayMode={overlay.avatarDisplayMode} />
+              <div className="chat-row-body">
+                <div className="chat-row-meta">
+                  <span className="chat-time">
+                    {new Date(msg.timestamp).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
                   </span>
-                ))}
-                <span className="chat-author" style={{ color: msg.authorColor }}>
-                  {msg.author}:
-                </span>
-                {msg.highlightAmount && (
-                  <span className="chat-highlight-pill">{msg.highlightAmount}</span>
-                )}
-              </span>
-              <span>
-                {msg.segments.map((seg, idx) =>
-                  seg.type === 'emote' ? (
-                    <img
-                      key={`${msg.id}-s-${idx}`}
-                      className="chat-emote"
-                      src={seg.url}
-                      alt={seg.name}
-                    />
-                  ) : (
-                    <React.Fragment key={`${msg.id}-s-${idx}`}>{seg.text}</React.Fragment>
-                  )
-                )}
-              </span>
+                  <span className={`platform-pill ${msg.platform}`}>
+                    {msg.platform === 'youtube' ? 'YT' : 'TW'}
+                  </span>
+                  <span className="chat-channel-tag">{msg.channelLabel}</span>
+                  {msg.badges.map((b, idx) => {
+                    const roleRule = roleRules ? roleRules[badgeRoleKey(b.role)] : undefined;
+                    const roleMode = roleRule?.badgeDisplayMode;
+                    const mode = roleMode && roleMode !== 'inherit' ? roleMode : badgeMode;
+                    const label = badgeLabel(b.label, b.role);
+
+                    if (mode !== 'text') {
+                      return (
+                        <img
+                          key={`${msg.id}-b-${idx}`}
+                          className="chat-badge-icon"
+                          src={resolveBadgeIcon(b)}
+                          alt={label}
+                          title={label}
+                          loading="lazy"
+                        />
+                      );
+                    }
+
+                    return (
+                      <span key={`${msg.id}-b-${idx}`} className="chat-badge-chip">
+                        {label}
+                      </span>
+                    );
+                  })}
+                  <span className="chat-author" style={{ color: msg.authorColor }}>
+                    {msg.author}
+                    {showAuthorColon ? ':' : ''}
+                  </span>
+                  {msg.highlightAmount && (
+                    <span className="chat-highlight-pill">{msg.highlightAmount}</span>
+                  )}
+                </div>
+                <div className="chat-row-text">
+                  {msg.segments.map((seg, idx) =>
+                    seg.type === 'emote' ? (
+                      <img
+                        key={`${msg.id}-s-${idx}`}
+                        className="chat-emote"
+                        src={seg.url}
+                        alt={seg.name}
+                      />
+                    ) : (
+                      <React.Fragment key={`${msg.id}-s-${idx}`}>{seg.text}</React.Fragment>
+                    )
+                  )}
+                </div>
+              </div>
             </div>
           ))
         )}

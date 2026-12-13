@@ -1,8 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_HUB_THEME,
+  DEFAULT_PINNED_CHAT,
+  HUB_THEME_PRESETS,
+  hubThemeCssVariables,
+  isLightHubTheme,
+  sanitizeHubTheme
+} from '../shared/appearancePresets';
+import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets';
+import { eventMatchesShortcut, normalizeShortcut } from '../shared/shortcuts';
 import {
   AppSettings,
   ChannelConfig,
   ChatMessage,
+  HubThemeConfig,
   OverlaySettings,
   Platform,
   ServerWsEvent
@@ -10,7 +21,9 @@ import {
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { CombinedChatFeed } from './components/CombinedChatFeed';
 import { ObsOverlayStudio } from './components/ObsOverlayStudio';
+import { PinnedChatView } from './components/PinnedChatView';
 import { SettingsModal } from './components/SettingsModal';
+import { usePinnedChatWindow } from './hooks/usePinnedChatWindow';
 
 const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   autoDetectEnabled: true,
@@ -23,12 +36,20 @@ const DEFAULT_CLIENT_SETTINGS: AppSettings = {
     maxMessages: 50,
     fadeSeconds: 0,
     showPlatformBadge: true,
+    platformBadgeStyle: 'text',
     showChannelTag: true,
     showBadges: true,
+    badgeDisplayMode: 'auto',
     showTimestamps: false,
     showAvatars: false,
+    avatarDisplayMode: 'image',
+    avatarSize: 22,
+    avatarRadius: 999,
+    design: structuredClone(DEFAULT_OVERLAY_DESIGN),
     customCss: ''
-  }
+  },
+  hubTheme: { ...DEFAULT_HUB_THEME },
+  pinnedChat: { ...DEFAULT_PINNED_CHAT }
 };
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -54,6 +75,51 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chat' | 'overlay'>('chat');
   const [mobilePane, setMobilePane] = useState<'channels' | 'chat' | 'overlay'>('chat');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const maxBufferRef = useRef(settings.maxBufferMessages);
+
+  const hubTheme = settings.hubTheme ?? DEFAULT_HUB_THEME;
+  const pinnedChat = settings.pinnedChat ?? DEFAULT_PINNED_CHAT;
+  const pinShortcut = normalizeShortcut(pinnedChat.shortcut);
+  const pinnedWindow = usePinnedChatWindow({
+    width: pinnedChat.width,
+    height: pinnedChat.height,
+    shortcut: pinShortcut
+  });
+  const togglePinnedChat = pinnedWindow.toggle;
+  const themeIsLight = isLightHubTheme(hubTheme);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const variables = hubThemeCssVariables(hubTheme);
+    for (const [name, value] of Object.entries(variables)) {
+      root.style.setProperty(name, value);
+    }
+    root.dataset.theme = hubTheme.preset;
+    root.style.colorScheme = isLightHubTheme(hubTheme) ? 'light' : 'dark';
+  }, [hubTheme]);
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!eventMatchesShortcut(event, pinShortcut)) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      void togglePinnedChat();
+    }
+
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [pinShortcut, togglePinnedChat]);
+
+  useEffect(() => {
+    maxBufferRef.current = settings.maxBufferMessages;
+  }, [settings.maxBufferMessages]);
 
   const loadSnapshot = useCallback(async () => {
     try {
@@ -111,11 +177,28 @@ export const App: React.FC = () => {
             setChannels((prev) => prev.filter((c) => c.id !== parsed.channelId));
           } else if (parsed.type === 'settings_update') {
             setSettings(parsed.settings);
+            setMessages((prev) => prev.slice(-parsed.settings.maxBufferMessages));
           } else if (parsed.type === 'chat_message') {
             setMessages((prev) => {
               if (prev.some((m) => m.id === parsed.message.id)) return prev;
               const next = [...prev, parsed.message];
-              return next.slice(-settings.maxBufferMessages);
+              return next.slice(-maxBufferRef.current);
+            });
+          } else if (parsed.type === 'chat_avatar') {
+            if (!parsed.avatarUrl) return;
+            setMessages((prev) => {
+              let changed = false;
+              const next = prev.map((m) => {
+                const sameUser = parsed.authorId
+                  ? m.authorId === parsed.authorId
+                  : m.channelId === parsed.channelId &&
+                    Boolean(parsed.authorName) &&
+                    m.author.toLowerCase() === parsed.authorName!.toLowerCase();
+                if (!sameUser || m.authorAvatar === parsed.avatarUrl) return m;
+                changed = true;
+                return { ...m, authorAvatar: parsed.avatarUrl };
+              });
+              return changed ? next : prev;
             });
           } else if (parsed.type === 'chat_delete') {
             setMessages((prev) =>
@@ -155,7 +238,7 @@ export const App: React.FC = () => {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [settings.maxBufferMessages]);
+  }, []);
 
   async function handleAddChannel(input: string, platformHint?: Platform) {
     await apiJson('/api/channels', {
@@ -234,6 +317,13 @@ export const App: React.FC = () => {
     });
   }
 
+  async function handleToggleHubTheme() {
+    const next: HubThemeConfig = {
+      ...(themeIsLight ? HUB_THEME_PRESETS.dark : HUB_THEME_PRESETS.light)
+    };
+    await handleSaveSettings({ hubTheme: sanitizeHubTheme(next) });
+  }
+
   async function handleSendTestMessage(
     platform: Platform,
     eventType: ChatMessage['eventType']
@@ -254,6 +344,10 @@ export const App: React.FC = () => {
           eventType === 'superchat' ? '$5.00' : eventType === 'cheer' ? '500 Bits' : undefined
       })
     });
+  }
+
+  async function handleSendSampleBurst() {
+    await apiJson('/api/test-burst', { method: 'POST' });
   }
 
   async function handleClearMessages() {
@@ -285,6 +379,32 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn theme-toggle-btn"
+            onClick={() => void handleToggleHubTheme()}
+            title={themeIsLight ? 'Switch hub to dark theme' : 'Switch hub to light theme'}
+            aria-label={themeIsLight ? 'Switch hub to dark theme' : 'Switch hub to light theme'}
+          >
+            {themeIsLight ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" />
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+              >
+                <circle cx="12" cy="12" r="4.2" />
+                <path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" />
+              </svg>
+            )}
+            {themeIsLight ? 'Dark' : 'Light'}
+          </button>
           <button
             type="button"
             className="btn"
@@ -413,7 +533,13 @@ export const App: React.FC = () => {
             <CombinedChatFeed
               channels={channels}
               messages={messages}
+              overlay={settings.overlay}
               connected={wsConnected}
+              pinnedOpen={pinnedWindow.isOpen}
+              pinnedSupported={pinnedWindow.supported}
+              pinShortcut={pinShortcut}
+              pinNotice={pinnedWindow.notice}
+              onTogglePinnedChat={() => void togglePinnedChat()}
               onClearMessages={handleClearMessages}
               onSendTestMessage={handleSendTestMessage}
             />
@@ -423,10 +549,21 @@ export const App: React.FC = () => {
               settings={settings}
               onSaveOverlaySettings={handleSaveOverlaySettings}
               onSendTestMessage={handleSendTestMessage}
+              onSendSampleBurst={handleSendSampleBurst}
             />
           )}
         </section>
       </main>
+
+      <PinnedChatView
+        container={pinnedWindow.container}
+        channels={channels}
+        messages={messages}
+        overlay={settings.overlay}
+        pinnedChat={pinnedChat}
+        connected={wsConnected}
+        onClose={pinnedWindow.close}
+      />
 
       <SettingsModal
         open={settingsOpen}

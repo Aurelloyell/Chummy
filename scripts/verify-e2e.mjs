@@ -92,6 +92,9 @@ async function main() {
     });
     if (msgRes.status !== 201) throw new Error('Failed to send test message');
 
+    const burstRes = await fetch(`${baseUrl}/api/test-burst`, { method: 'POST' });
+    if (burstRes.status !== 201) throw new Error('Failed to send sample burst');
+
     await new Promise((r) => setTimeout(r, 150));
     ws.close();
 

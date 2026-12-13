@@ -7,17 +7,20 @@ Combine chat from **multiple YouTube channels** and **multiple Twitch channels**
 - **Multiple YouTube Accounts Simultaneously:** Add as many YouTube `@handle`, channel URL, or live URL entries as you want alongside Twitch channels.
 - **Auto-Detect & Auto-Select Live Channels:** Periodically checks enabled channels, detects when any channel goes live, and automatically selects it into the combined chat.
 - **Toggle ON/OFF & Manual Selection (Streaming or Offline):** Turn any channel completely ON or OFF, or toggle **In Chat** at any time whether the channel is live or offline.
-- **OBS Studio Browser Source + Custom CSS:** Includes `/overlay` with transparent background, clean semantic selectors, and a built-in CSS studio with presets and live preview.
+- **Visual OBS Studio Overlay & Custom CSS Designer:**
+  - 8 themes (`Broadcast Dark`, `Classic Stream`, `Speech Bubbles`, `Outline`, `Neon Edge`, `Light Cards`, `Pixel Arcade`, `Split Author Pill`).
+  - **Text Bubble Designer:** inline/stacked/split-pill layouts, speech bubble tails, independent 4-corner radii, solid/gradient fills, backdrop blur, borders, and platform/channel accent stripes.
+  - **Custom Vector Design Placement:** built-in SVG ornaments or custom `.svg` upload/paste with interactive corner/edge anchoring, X/Y offset, size, rotation, opacity, tint color, and per-platform/highlight targeting.
+  - **In & Out Animation Studio:** 10 entrance animations (`Bounce`, `3D Flip`, `Zoom Blur`, `Pop`, `Slides`, `Fade`), 9 exit animations (`Blur Dissolve`, `Shrink`, `3D Flip Out`, `Slides`, `Fade`), timed auto-exit after N seconds, custom duration/distance/easing, burst stagger delay, smooth height collapse, and customizable Super Chat/Cheer/Sub attention effects (`Shimmer Light Sweep`, `Double Bounce Pop`, `Glow Flash`, `Border Pulse`, `Animated Prism Edge`) with repeat count, speed, intensity, and bubble tinting.
+  - **Who's Chatting (Role Customization):** Independently show/hide or style `Streamer / Host`, `Moderator`, `VIP`, `Subscriber / Member`, and `Regular Viewer` messages with custom role label chips, username colors, bubble fills, borders, text colors, and message scale.
+  - **Twitch 7TV / BTTV / FFZ Emotes & Clutter Filters:** hide bot accounts and `!` commands, configure avatars (with fallback initials), timestamps, and copy the compiled CSS straight into OBS Studio.
 
 ## Quick Start
 
-```bash
-npm install
-npm run build
-npm start
-```
-
-Open `http://127.0.0.1:4848` in your browser (or dock it in OBS Studio via **Docks > Custom Browser Docks**).
+- **Same PC only (`127.0.0.1:4848`):**
+  Run `npm start` or double-click `start-chummy.bat`, then open `http://127.0.0.1:4848`.
+- **LAN / Other Devices (`0.0.0.0:4848`, e.g. 2-PC streaming setup or tablet):**
+  Double-click `start-chummy-lan.bat` (or set `HOST=0.0.0.0` before `npm start`). The console prints your local IPv4 dashboard and OBS overlay URLs (`http://<your-PC-IP>:4848`).
 
 ## Adding the Combined Chat to OBS Studio
 
