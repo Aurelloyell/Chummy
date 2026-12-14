@@ -144,9 +144,11 @@ export async function createChummyServer(options?: {
       platformBadgeStyle:
         q.platformBadgeStyle === 'logo' || q.badgeStyle === 'logo'
           ? 'logo'
-          : q.platformBadgeStyle === 'text' || q.badgeStyle === 'text'
-            ? 'text'
-            : undefined,
+          : q.platformBadgeStyle === 'custom' || q.badgeStyle === 'custom'
+            ? 'custom'
+            : q.platformBadgeStyle === 'text' || q.badgeStyle === 'text'
+              ? 'text'
+              : undefined,
       showChannelTag: q.hideChannel === '1' ? false : q.showChannel === '1' ? true : undefined,
       showBadges: q.hideBadges === '1' ? false : q.showBadges === '1' ? true : undefined,
       showTimestamps: q.showTime === '1' ? true : q.showTime === '0' ? false : undefined,

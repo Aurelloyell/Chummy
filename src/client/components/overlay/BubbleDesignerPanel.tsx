@@ -939,6 +939,17 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
                 <Hint text="Turns the colon after the author name on or off in the OBS overlay and pinned chat." />
               </span>
             </label>
+            <label className="inline-check pill-colon-toggle">
+              <input
+                type="checkbox"
+                checked={bubble.metaShowAtPrefix}
+                onChange={(e) => onChange({ metaShowAtPrefix: e.target.checked })}
+              />
+              <span>
+                Show &quot;@&quot; before YouTube usernames{' '}
+                <Hint text="Adds or removes the YouTube handle prefix in the hub chat, pinned chat, and OBS overlay. Twitch names are unchanged." />
+              </span>
+            </label>
           </div>
         </div>
 

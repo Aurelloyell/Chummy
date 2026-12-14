@@ -1,4 +1,5 @@
 import React from 'react';
+import { sanitizePlatformBadgeLogo } from '../../../shared/platformBadges';
 import {
   AvatarDisplayMode,
   BadgeDisplayMode,
@@ -19,6 +20,67 @@ const Hint: React.FC<{ text: string }> = ({ text }) => (
     ?
   </span>
 );
+
+const MAX_LOGO_UPLOAD_BYTES = 300_000;
+
+const CustomLogoField: React.FC<{
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}> = ({ label, value, onChange }) => {
+  const isUpload = value.startsWith('data:');
+  const preview = sanitizePlatformBadgeLogo(value);
+
+  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || file.size > MAX_LOGO_UPLOAD_BYTES) return;
+    const dataUrl = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    const clean = sanitizePlatformBadgeLogo(dataUrl);
+    if (clean) onChange(clean);
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <span className="setting-desc">{label}</span>
+      <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <input
+          className="input"
+          style={{ flex: '1 1 150px', minWidth: 0 }}
+          value={isUpload ? '' : value}
+          placeholder={isUpload ? 'Uploaded logo' : 'https://example.com/logo.png'}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          Upload
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            style={{ display: 'none' }}
+            onChange={handleUpload}
+          />
+        </label>
+        {value && (
+          <button type="button" className="btn" onClick={() => onChange('')}>
+            Clear
+          </button>
+        )}
+      </div>
+      {preview && (
+        <img
+          src={preview}
+          alt={`${label} preview`}
+          style={{ width: 18, height: 18, objectFit: 'contain' }}
+        />
+      )}
+    </div>
+  );
+};
 
 export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> = ({
   overlay,
@@ -183,14 +245,33 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
                 value={overlay.platformBadgeStyle}
                 onChange={(e) =>
                   onUpdateOverlay({
-                    platformBadgeStyle: e.target.value as 'text' | 'logo'
+                    platformBadgeStyle: e.target.value as OverlaySettings['platformBadgeStyle']
                   })
                 }
               >
-                <option value="logo">Logo icon</option>
-                <option value="text">YT / TW text</option>
+                <option value="text">Chummy text (YT / TW)</option>
+                <option value="logo">Chummy platform icon</option>
+                <option value="custom">Custom logo</option>
               </select>
             </label>
+          )}
+          {overlay.showPlatformBadge && overlay.platformBadgeStyle === 'custom' && (
+            <>
+              <CustomLogoField
+                label="YouTube custom logo"
+                value={overlay.platformBadgeCustomYouTube}
+                onChange={(value) => onUpdateOverlay({ platformBadgeCustomYouTube: value })}
+              />
+              <CustomLogoField
+                label="Twitch custom logo"
+                value={overlay.platformBadgeCustomTwitch}
+                onChange={(value) => onUpdateOverlay({ platformBadgeCustomTwitch: value })}
+              />
+              <p className="setting-desc studio-note">
+                Upload a PNG, JPG, WebP, GIF, or SVG up to 300 KB, or paste an HTTPS image URL.
+                Missing or invalid logos fall back to the Chummy text badge.
+              </p>
+            </>
           )}
           <label className="inline-check">
             <input

@@ -63,6 +63,7 @@ describe('HTTP API, WebSocket broadcast, and OBS /overlay', () => {
       const html = await overlayRes.text();
       expect(html).toContain('class="chummy-overlay"');
       expect(html).toContain('data-direction="top"');
+      expect(html).toContain('color-scheme: dark');
       expect(html).toContain('.chummy-message { border-radius: 14px; }');
       expect(html).not.toContain('</style><script>alert(1)</script>');
 

@@ -6,6 +6,7 @@ const ALLOWED_FETCH_HOSTS = new Set([
   'www.twitch.tv',
   'twitch.tv',
   'gql.twitch.tv',
+  'api.ivr.fi',
   '7tv.io',
   'api.betterttv.net',
   'api.frankerfacez.com'

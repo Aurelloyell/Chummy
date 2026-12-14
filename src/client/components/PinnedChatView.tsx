@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { hexToRgba } from '../../shared/appearancePresets';
+import { hexToRgba, pinnedChatBackdrop } from '../../shared/appearancePresets';
+import { displayAuthorName } from '../../shared/authorFormat';
 import { badgeRoleKey, resolveBadgeIcon } from '../../shared/badgeIcons';
 import {
   ChannelConfig,
@@ -9,6 +10,7 @@ import {
   PinnedChatSettings
 } from '../../shared/types';
 import { ChatAvatar } from './ChatAvatar';
+import { PlatformBadge } from './PlatformBadge';
 
 interface PinnedChatViewProps {
   container: HTMLElement | null;
@@ -17,7 +19,6 @@ interface PinnedChatViewProps {
   overlay: OverlaySettings;
   pinnedChat: PinnedChatSettings;
   connected: boolean;
-  onClose: () => void;
 }
 
 function badgeLabel(label: string, role: ChatMessage['badges'][number]['role']): string {
@@ -32,8 +33,7 @@ export const PinnedChatView: React.FC<PinnedChatViewProps> = ({
   messages,
   overlay,
   pinnedChat,
-  connected,
-  onClose
+  connected
 }) => {
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -56,15 +56,28 @@ export const PinnedChatView: React.FC<PinnedChatViewProps> = ({
     }
   }, [visibleMessages]);
 
+  useEffect(() => {
+    if (!container) return;
+    container.style.backgroundImage = pinnedChatBackdrop(pinnedChat);
+    container.style.backgroundColor = '#05070a';
+    return () => {
+      container.style.backgroundImage = '';
+      container.style.backgroundColor = '';
+    };
+  }, [container, pinnedChat]);
+
   if (!container) return null;
 
   const showAuthorColon = overlay.design?.bubble?.metaShowColon !== false;
+  const showAtPrefix = overlay.design?.bubble?.metaShowAtPrefix !== false;
   const badgeMode = overlay.badgeDisplayMode ?? 'auto';
   const roleRules = overlay.design?.roles;
 
+  const seamless = pinnedChat.seamless;
+
   return createPortal(
     <div
-      className="pinned-chat"
+      className={`pinned-chat ${seamless ? 'is-seamless' : ''}`}
       style={{
         background: hexToRgba(pinnedChat.backgroundColor, pinnedChat.backgroundOpacity),
         color: pinnedChat.textColor,
@@ -72,31 +85,6 @@ export const PinnedChatView: React.FC<PinnedChatViewProps> = ({
         '--pinned-accent': pinnedChat.accentColor
       } as React.CSSProperties}
     >
-      <header className="pinned-chat-header">
-        <span className="pinned-chat-title">
-          <span className="pinned-chat-dot" aria-hidden="true" />
-          Chummy Chat
-        </span>
-        <span className="pinned-chat-status">{connected ? 'Live' : 'Reconnecting'}</span>
-        <button
-          type="button"
-          className="pinned-chat-close"
-          onClick={onClose}
-          title="Close pinned chat (Esc)"
-          aria-label="Close pinned chat"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-          >
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>        </button>
-      </header>
-
       <div
         className="pinned-chat-feed"
         ref={feedRef}
@@ -130,9 +118,13 @@ export const PinnedChatView: React.FC<PinnedChatViewProps> = ({
               />
               <div className="pinned-chat-content">
                 <div className="pinned-chat-meta">
-                  <span className={`pinned-chat-platform ${msg.platform}`}>
-                    {msg.platform === 'youtube' ? 'YT' : 'TW'}
-                  </span>
+                  <PlatformBadge
+                    platform={msg.platform}
+                    style={overlay.platformBadgeStyle}
+                    customYouTube={overlay.platformBadgeCustomYouTube}
+                    customTwitch={overlay.platformBadgeCustomTwitch}
+                    className={`pinned-chat-platform ${msg.platform}`}
+                  />
                   {msg.badges.map((badge, idx) => {
                     const roleRule = roleRules ? roleRules[badgeRoleKey(badge.role)] : undefined;
                     const roleMode = roleRule?.badgeDisplayMode;
@@ -159,7 +151,7 @@ export const PinnedChatView: React.FC<PinnedChatViewProps> = ({
                     );
                   })}
                   <span className="pinned-chat-author" style={{ color: msg.authorColor }}>
-                    {msg.author}
+                    {displayAuthorName(msg.author, msg.platform, showAtPrefix)}
                     {showAuthorColon ? ':' : ''}
                   </span>
                 </div>

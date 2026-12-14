@@ -78,7 +78,7 @@ export type OverlayThemeId =
   | 'pixel'
   | 'vtuber-pastel';
 
-export type PlatformBadgeStyle = 'text' | 'logo';
+export type PlatformBadgeStyle = 'text' | 'logo' | 'custom';
 export type BadgeDisplayMode = 'auto' | 'text' | 'icon';
 export type AvatarDisplayMode = 'image' | 'initials';
 export type HubThemePreset = 'dark' | 'light' | 'midnight' | 'forest' | 'paper' | 'custom';
@@ -109,6 +109,7 @@ export interface PinnedChatSettings {
   width: number;
   height: number;
   shortcut: string;
+  seamless: boolean;
 }
 
 export type BubbleLayoutMode = 'inline' | 'stacked' | 'split-pill';
@@ -261,6 +262,7 @@ export interface BubbleDesignConfig {
   metaBubbleRotation: number;
   metaBubbleRotationOrigin: 'left' | 'center' | 'right';
   metaShowColon: boolean;
+  metaShowAtPrefix: boolean;
   metaGap: number;
   // Custom SVG artwork
   customSvgEnabled: boolean;
@@ -342,6 +344,8 @@ export interface OverlaySettings {
   fadeSeconds: number;
   showPlatformBadge: boolean;
   platformBadgeStyle: PlatformBadgeStyle;
+  platformBadgeCustomYouTube: string;
+  platformBadgeCustomTwitch: string;
   showChannelTag: boolean;
   showBadges: boolean;
   badgeDisplayMode: BadgeDisplayMode;

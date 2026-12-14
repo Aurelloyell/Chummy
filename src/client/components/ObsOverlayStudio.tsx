@@ -110,7 +110,9 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
     if (!draftOverlay.showBadges) params.set('hideBadges', '1');
     if (draftOverlay.showTimestamps) params.set('showTime', '1');
     if (draftOverlay.showAvatars) params.set('showAvatars', '1');
-    if (draftOverlay.platformBadgeStyle === 'logo') params.set('badgeStyle', 'logo');
+    if (draftOverlay.platformBadgeStyle !== 'text') {
+      params.set('badgeStyle', draftOverlay.platformBadgeStyle);
+    }
     const qs = params.toString();
     return qs ? `/overlay?${qs}` : '/overlay';
   }, [urlMode, channelScope, draftOverlay]);
@@ -463,7 +465,7 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             <span className="setting-desc">Backdrop:</span>
             <button
               type="button"
-              className="switch-btn"
+              className={`switch-btn ${previewBg === 'checker' ? 'is-selected-btn' : ''}`}
               aria-pressed={previewBg === 'checker'}
               onClick={() => setPreviewBg('checker')}
             >
@@ -471,7 +473,7 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             </button>
             <button
               type="button"
-              className="switch-btn"
+              className={`switch-btn ${previewBg === 'dark' ? 'is-selected-btn' : ''}`}
               aria-pressed={previewBg === 'dark'}
               onClick={() => setPreviewBg('dark')}
             >
@@ -479,7 +481,7 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             </button>
             <button
               type="button"
-              className="switch-btn"
+              className={`switch-btn ${previewBg === 'scene' ? 'is-selected-btn' : ''}`}
               aria-pressed={previewBg === 'scene'}
               onClick={() => setPreviewBg('scene')}
             >
@@ -487,7 +489,7 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             </button>
             <button
               type="button"
-              className="switch-btn"
+              className={`switch-btn ${previewBg === 'chroma' ? 'is-selected-btn' : ''}`}
               aria-pressed={previewBg === 'chroma'}
               onClick={() => setPreviewBg('chroma')}
             >

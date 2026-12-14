@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseTwitchBroadcastBadges,
+  parseTwitchGlobalBadges,
   parseTwitchGqlResponse,
   parseTwitchHtmlFallback,
   parseTwitchIrcLine
@@ -92,5 +94,113 @@ describe('Twitch status and IRC parsers', () => {
 
     const ping = parseTwitchIrcLine('PING :tmi.twitch.tv', channel);
     expect(ping).toEqual({ type: 'ping', payload: ':tmi.twitch.tv' });
+  });
+
+  it('parses channel badge artwork and uses it for IRC badge versions', () => {
+    const images = parseTwitchBroadcastBadges({
+      data: {
+        user: {
+          broadcastBadges: [
+            {
+              id: 'sub-3000',
+              setID: 'subscriber',
+              version: '3000',
+              imageURL: 'https://static-cdn.jtvnw.net/badges/v1/aaa/1',
+              title: 'Subscriber'
+            },
+            {
+              id: 'sub-3006',
+              setID: 'subscriber',
+              version: '3006',
+              imageURL: 'https://static-cdn.jtvnw.net/badges/v1/bbb/1',
+              title: '6-Month Subscriber'
+            },
+            {
+              setID: 'subscriber',
+              version: '3006',
+              imageURL: 'https://evil.example/badge.png'
+            }
+          ]
+        }
+      }
+    });
+
+    expect(images.get('subscriber/3000')).toBe(
+      'https://static-cdn.jtvnw.net/badges/v1/aaa/1'
+    );
+    expect(images.get('subscriber/3006')).toBe(
+      'https://static-cdn.jtvnw.net/badges/v1/bbb/1'
+    );
+    expect(images.get('subscriber')).toBe('https://static-cdn.jtvnw.net/badges/v1/aaa/1');
+
+    const channel = { id: 'tw-1', displayName: 'streamer', accentColor: '#7C3AED' };
+    const message = parseTwitchIrcLine(
+      '@badges=moderator/1,subscriber/3006;display-name=SubFan;id=msg-7 :subfan!s@s.tmi.twitch.tv PRIVMSG #streamer :hello',
+      channel,
+      undefined,
+      images
+    );
+
+    expect(message?.type).toBe('message');
+    if (message?.type === 'message') {
+      expect(message.message.badges[1]).toMatchObject({
+        role: 'subscriber',
+        iconUrl: 'https://static-cdn.jtvnw.net/badges/v1/bbb/1'
+      });
+      expect(message.message.badges[0].iconUrl).toContain('data:image/svg+xml');
+    }
+  });
+
+  it('parses global badge artwork and rejects untrusted image hosts', () => {
+    const images = parseTwitchGlobalBadges([
+      {
+        set_id: 'moderator',
+        versions: [
+          {
+            id: '1',
+            image_url_1x: 'https://static-cdn.jtvnw.net/badges/v1/mod/1',
+            image_url_2x: 'https://static-cdn.jtvnw.net/badges/v1/mod/2'
+          }
+        ]
+      },
+      {
+        set_id: 'vip',
+        versions: [
+          { id: '1', image_url_1x: 'https://evil.example/badge.png' }
+        ]
+      },
+      {
+        set_id: 'staff',
+        versions: [
+          { id: '1', image_url_1x: 'https://static-cdn.jtvnw.net/badges/v1/staff/1' }
+        ]
+      }
+    ]);
+
+    expect(images.get('moderator/1')).toBe(
+      'https://static-cdn.jtvnw.net/badges/v1/mod/1'
+    );
+    expect(images.get('moderator')).toBe(
+      'https://static-cdn.jtvnw.net/badges/v1/mod/1'
+    );
+    expect(images.has('vip/1')).toBe(false);
+    expect(images.get('staff/1')).toBe(
+      'https://static-cdn.jtvnw.net/badges/v1/staff/1'
+    );
+
+    const channel = { id: 'tw-1', displayName: 'streamer', accentColor: '#7C3AED' };
+    const message = parseTwitchIrcLine(
+      '@badges=moderator/1,subscriber/9;display-name=ModFan;id=msg-8 :modfan!m@s.tmi.twitch.tv PRIVMSG #streamer :hello',
+      channel,
+      undefined,
+      images
+    );
+    expect(message?.type).toBe('message');
+    if (message?.type === 'message') {
+      expect(message.message.badges[0].iconUrl).toBe(
+        'https://static-cdn.jtvnw.net/badges/v1/mod/1'
+      );
+      expect(message.message.badges[1].iconUrl).toContain('data:image/svg+xml');
+    }
   });
 });

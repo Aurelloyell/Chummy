@@ -13,6 +13,10 @@ import {
   DEFAULT_OVERLAY_DESIGN,
   DEFAULT_ROLE_STYLES
 } from '../shared/overlayPresets.js';
+import {
+  sanitizePlatformBadgeLogo,
+  sanitizePlatformBadgeStyle
+} from '../shared/platformBadges.js';
 import { AppSettings, ChannelConfig } from '../shared/types.js';
 
 export interface PersistedState {
@@ -34,6 +38,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     fadeSeconds: 0,
     showPlatformBadge: true,
     platformBadgeStyle: 'text',
+    platformBadgeCustomYouTube: '',
+    platformBadgeCustomTwitch: '',
     showChannelTag: true,
     showBadges: true,
     badgeDisplayMode: 'auto',
@@ -93,7 +99,8 @@ export function mergeAppSettings(raw?: Partial<AppSettings>): AppSettings {
         Number.isFinite(rawDesign.bubble.metaBubbleRotation)
           ? Math.max(-180, Math.min(180, rawDesign.bubble.metaBubbleRotation))
           : DEFAULT_OVERLAY_DESIGN.bubble.metaBubbleRotation,
-      metaShowColon: rawDesign?.bubble?.metaShowColon !== false
+      metaShowColon: rawDesign?.bubble?.metaShowColon !== false,
+      metaShowAtPrefix: rawDesign?.bubble?.metaShowAtPrefix !== false
     },
     typography: {
       ...DEFAULT_OVERLAY_DESIGN.typography,
@@ -115,6 +122,13 @@ export function mergeAppSettings(raw?: Partial<AppSettings>): AppSettings {
     overlay: {
       ...DEFAULT_SETTINGS.overlay,
       ...(raw?.overlay ?? {}),
+      platformBadgeStyle: sanitizePlatformBadgeStyle(raw?.overlay?.platformBadgeStyle),
+      platformBadgeCustomYouTube: sanitizePlatformBadgeLogo(
+        raw?.overlay?.platformBadgeCustomYouTube
+      ),
+      platformBadgeCustomTwitch: sanitizePlatformBadgeLogo(
+        raw?.overlay?.platformBadgeCustomTwitch
+      ),
       design: mergedDesign
     },
     hubTheme: sanitizeHubTheme(raw?.hubTheme),

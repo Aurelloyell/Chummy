@@ -372,6 +372,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             </div>
 
+            <label className="setting-row">
+              <div>
+                <div>Compact seamless rows</div>
+                <div className="setting-desc">
+                  Removes the message card backgrounds and tightens spacing for an overlay-style
+                  feed. The pinned window itself is always frameless now.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={pinnedChat.seamless}
+                onChange={(e) => updatePinned('seamless', e.target.checked)}
+              />
+            </label>
+
             <div className="settings-shortcut-row">
               <div>
                 <div>Toggle shortcut</div>
@@ -408,7 +423,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="input"
                   type="number"
                   min={240}
-                  max={1200}
+                  max={1600}
                   value={pinnedChat.width}
                   onChange={(e) => updatePinned('width', Number(e.target.value) || 420)}
                 />
@@ -419,7 +434,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="input"
                   type="number"
                   min={240}
-                  max={1200}
+                  max={4320}
                   value={pinnedChat.height}
                   onChange={(e) => updatePinned('height', Number(e.target.value) || 520)}
                 />
@@ -483,6 +498,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => updatePinned('chatOpacity', Number(e.target.value) / 100)}
               />
             </label>
+
+            <p className="setting-desc">
+              Opacity blends the window and chat layers against a themed wash. Browser floating
+              windows keep an opaque desktop surface, so the wash gives the transparency control a
+              visible result inside the window.
+            </p>
 
             <div className="settings-inline-actions">
               <button

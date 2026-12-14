@@ -2,10 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_HUB_THEME,
   DEFAULT_PINNED_CHAT,
-  HUB_THEME_PRESETS,
   hubThemeCssVariables,
-  isLightHubTheme,
-  sanitizeHubTheme
+  isLightHubTheme
 } from '../shared/appearancePresets';
 import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets';
 import { eventMatchesShortcut, normalizeShortcut } from '../shared/shortcuts';
@@ -13,7 +11,6 @@ import {
   AppSettings,
   ChannelConfig,
   ChatMessage,
-  HubThemeConfig,
   OverlaySettings,
   Platform,
   ServerWsEvent
@@ -37,6 +34,8 @@ const DEFAULT_CLIENT_SETTINGS: AppSettings = {
     fadeSeconds: 0,
     showPlatformBadge: true,
     platformBadgeStyle: 'text',
+    platformBadgeCustomYouTube: '',
+    platformBadgeCustomTwitch: '',
     showChannelTag: true,
     showBadges: true,
     badgeDisplayMode: 'auto',
@@ -86,7 +85,6 @@ export const App: React.FC = () => {
     shortcut: pinShortcut
   });
   const togglePinnedChat = pinnedWindow.toggle;
-  const themeIsLight = isLightHubTheme(hubTheme);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -317,13 +315,6 @@ export const App: React.FC = () => {
     });
   }
 
-  async function handleToggleHubTheme() {
-    const next: HubThemeConfig = {
-      ...(themeIsLight ? HUB_THEME_PRESETS.dark : HUB_THEME_PRESETS.light)
-    };
-    await handleSaveSettings({ hubTheme: sanitizeHubTheme(next) });
-  }
-
   async function handleSendTestMessage(
     platform: Platform,
     eventType: ChatMessage['eventType']
@@ -379,32 +370,6 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn theme-toggle-btn"
-            onClick={() => void handleToggleHubTheme()}
-            title={themeIsLight ? 'Switch hub to dark theme' : 'Switch hub to light theme'}
-            aria-label={themeIsLight ? 'Switch hub to dark theme' : 'Switch hub to light theme'}
-          >
-            {themeIsLight ? (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" />
-              </svg>
-            ) : (
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-              >
-                <circle cx="12" cy="12" r="4.2" />
-                <path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" />
-              </svg>
-            )}
-            {themeIsLight ? 'Dark' : 'Light'}
-          </button>
           <button
             type="button"
             className="btn"
@@ -562,7 +527,6 @@ export const App: React.FC = () => {
         overlay={settings.overlay}
         pinnedChat={pinnedChat}
         connected={wsConnected}
-        onClose={pinnedWindow.close}
       />
 
       <SettingsModal

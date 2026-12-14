@@ -8,6 +8,7 @@ import {
   hexToRgba,
   hubThemeCssVariables,
   isLightHubTheme,
+  pinnedChatBackdrop,
   sanitizeHubTheme,
   sanitizePinnedChat
 } from '../src/shared/appearancePresets.js';
@@ -23,6 +24,12 @@ import {
   normalizeShortcut,
   shortcutFromKeyboardEvent
 } from '../src/shared/shortcuts.js';
+import {
+  customPlatformBadgeLogo,
+  sanitizePlatformBadgeLogo,
+  sanitizePlatformBadgeStyle
+} from '../src/shared/platformBadges.js';
+import { displayAuthorName } from '../src/shared/authorFormat.js';
 
 type RawSettings = Parameters<typeof mergeAppSettings>[0];
 
@@ -78,7 +85,7 @@ describe('Pinned chat settings', () => {
       shortcut: 'Alt+P'
     });
 
-    expect(pinned.width).toBe(1200);
+    expect(pinned.width).toBe(1600);
     expect(pinned.height).toBe(240);
     expect(pinned.backgroundOpacity).toBe(0);
     expect(pinned.chatOpacity).toBe(1);
@@ -88,6 +95,85 @@ describe('Pinned chat settings', () => {
 
   it('uses defaults when values are missing', () => {
     expect(sanitizePinnedChat({})).toEqual(DEFAULT_PINNED_CHAT);
+    expect(DEFAULT_PINNED_CHAT.seamless).toBe(false);
+  });
+
+  it('keeps the seamless toggle and builds a themed window wash', () => {
+    expect(sanitizePinnedChat({ seamless: true }).seamless).toBe(true);
+    expect(sanitizePinnedChat({ seamless: 'yes' as unknown as boolean }).seamless).toBe(false);
+
+    const wash = pinnedChatBackdrop({ ...DEFAULT_PINNED_CHAT, seamless: true });
+    expect(wash).toContain('radial-gradient');
+    expect(wash).toContain('rgba(245, 158, 11');
+  });
+
+  it('allows tall pinned windows without clipping the vertical size', () => {
+    expect(sanitizePinnedChat({ height: 2160 }).height).toBe(2160);
+    expect(sanitizePinnedChat({ height: 99999 }).height).toBe(4320);
+  });
+});
+
+describe('Platform badge customization', () => {
+  it('accepts HTTPS logos and bounded image data URIs only', () => {
+    expect(sanitizePlatformBadgeLogo('https://cdn.example.com/logo.png')).toBe(
+      'https://cdn.example.com/logo.png'
+    );
+    expect(
+      sanitizePlatformBadgeLogo('data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==')
+    ).toContain('data:image/png;base64,');
+    expect(sanitizePlatformBadgeLogo('http://cdn.example.com/logo.png')).toBe('');
+    expect(sanitizePlatformBadgeLogo('javascript:alert(1)')).toBe('');
+    expect(sanitizePlatformBadgeLogo('')).toBe('');
+  });
+
+  it('normalizes styles and falls back when a custom logo is absent', () => {
+    expect(sanitizePlatformBadgeStyle('logo')).toBe('logo');
+    expect(sanitizePlatformBadgeStyle('custom')).toBe('custom');
+    expect(sanitizePlatformBadgeStyle('bogus')).toBe('text');
+    expect(customPlatformBadgeLogo('twitch', 'custom', '', '')).toBeNull();
+    expect(
+      customPlatformBadgeLogo('twitch', 'custom', '', 'https://cdn.example.com/twitch.png')
+    ).toBe('https://cdn.example.com/twitch.png');
+    expect(customPlatformBadgeLogo('twitch', 'logo', '', 'https://cdn.example.com/t.png')).toBeNull();
+  });
+
+  it('sanitizes custom platform logos and the YouTube @ prefix through settings', () => {
+    const settings = mergeAppSettings(
+      rawSettings({
+        overlay: {
+          platformBadgeStyle: 'custom',
+          platformBadgeCustomYouTube: 'javascript:alert(1)',
+          platformBadgeCustomTwitch: 'https://cdn.example.com/twitch.png',
+          design: { bubble: { metaShowAtPrefix: true } }
+        }
+      })
+    );
+
+    expect(settings.overlay.platformBadgeStyle).toBe('custom');
+    expect(settings.overlay.platformBadgeCustomYouTube).toBe('');
+    expect(settings.overlay.platformBadgeCustomTwitch).toBe(
+      'https://cdn.example.com/twitch.png'
+    );
+    expect(settings.overlay.design.bubble.metaShowAtPrefix).toBe(true);
+    expect(mergeAppSettings(rawSettings({})).overlay.design.bubble.metaShowAtPrefix).toBe(true);
+    expect(
+      mergeAppSettings(rawSettings({ overlay: { design: { bubble: { metaShowAtPrefix: false } } } }))
+        .overlay.design.bubble.metaShowAtPrefix
+    ).toBe(false);
+  });
+});
+
+describe('Author display formatting', () => {
+  it('normalizes YouTube handles without duplicating the @ prefix', () => {
+    expect(displayAuthorName('@luvsicx', 'youtube', true)).toBe('@luvsicx');
+    expect(displayAuthorName('luvsicx', 'youtube', true)).toBe('@luvsicx');
+    expect(displayAuthorName('@luvsicx', 'youtube', false)).toBe('luvsicx');
+    expect(displayAuthorName('@@luvsicx', 'youtube', false)).toBe('luvsicx');
+  });
+
+  it('leaves Twitch logins untouched', () => {
+    expect(displayAuthorName('modfan', 'twitch', true)).toBe('modfan');
+    expect(displayAuthorName('modfan', 'twitch', false)).toBe('modfan');
   });
 });
 

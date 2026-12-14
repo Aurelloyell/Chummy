@@ -1,5 +1,9 @@
 import { DEFAULT_ROLE_STYLES } from '../shared/overlayPresets.js';
 import { BADGE_ICON_DATA_URIS } from '../shared/badgeIcons.js';
+import {
+  sanitizePlatformBadgeLogo,
+  sanitizePlatformBadgeStyle
+} from '../shared/platformBadges.js';
 import { OverlaySettings, PlatformBadgeStyle } from '../shared/types.js';
 import { buildFullOverlayCss } from './configStore.js';
 import { sanitizeCustomCss } from './security.js';
@@ -23,7 +27,9 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
   const maxMessages = query.maxMessages ?? settings.maxMessages;
   const fadeSeconds = query.fadeSeconds ?? settings.fadeSeconds;
   const showPlatformBadge = query.showPlatformBadge ?? settings.showPlatformBadge;
-  const platformBadgeStyle = query.platformBadgeStyle ?? settings.platformBadgeStyle ?? 'text';
+  const platformBadgeStyle = sanitizePlatformBadgeStyle(
+    query.platformBadgeStyle ?? settings.platformBadgeStyle
+  );
   const showChannelTag = query.showChannelTag ?? settings.showChannelTag;
   const showBadges = query.showBadges ?? settings.showBadges;
   const showTimestamps = query.showTimestamps ?? settings.showTimestamps;
@@ -41,11 +47,16 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
     outDurationMs: anim?.outDurationMs ?? 320,
     showPlatformBadge,
     platformBadgeStyle,
+    platformBadgeCustom: {
+      youtube: sanitizePlatformBadgeLogo(settings.platformBadgeCustomYouTube),
+      twitch: sanitizePlatformBadgeLogo(settings.platformBadgeCustomTwitch)
+    },
     showChannelTag,
     showBadges,
     badgeDisplayMode: settings.badgeDisplayMode ?? 'auto',
     badgeIcons: BADGE_ICON_DATA_URIS,
     showAuthorColon: settings.design?.bubble?.metaShowColon !== false,
+    showAtPrefix: settings.design?.bubble?.metaShowAtPrefix !== false,
     showTimestamps,
     showAvatars,
     avatarDisplayMode: settings.avatarDisplayMode ?? 'image',
@@ -99,6 +110,7 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
+  color-scheme: dark;
   background: transparent;
   overflow: hidden;
   font-family: var(--chummy-font);
@@ -170,6 +182,19 @@ html, body {
 .chummy-platform-badge[data-style="logo"] {
   padding: 2px 5px;
   line-height: 1;
+}
+
+.chummy-platform-badge[data-style="custom"] {
+  padding: 0;
+  background: transparent;
+  line-height: 1;
+}
+
+.chummy-platform-badge[data-style="custom"] img {
+  display: block;
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
 }
 
 .chummy-platform-logo {
@@ -298,10 +323,12 @@ ${compiledAndCustomCss}
         maxMessages: CONFIG.maxMessages,
         showPlatformBadge: CONFIG.showPlatformBadge,
         platformBadgeStyle: CONFIG.platformBadgeStyle,
+        platformBadgeCustom: CONFIG.platformBadgeCustom,
         showChannelTag: CONFIG.showChannelTag,
         showBadges: CONFIG.showBadges,
         badgeDisplayMode: CONFIG.badgeDisplayMode,
         showAuthorColon: CONFIG.showAuthorColon,
+        showAtPrefix: CONFIG.showAtPrefix,
         showTimestamps: CONFIG.showTimestamps,
         showAvatars: CONFIG.showAvatars,
         avatarDisplayMode: CONFIG.avatarDisplayMode,
@@ -500,11 +527,24 @@ ${compiledAndCustomCss}
       const plat = document.createElement('span');
       plat.className = 'chummy-platform-badge';
       plat.dataset.platform = platform;
-      if (CONFIG.platformBadgeStyle === 'logo') {
+      const label = platform === 'youtube' ? 'YouTube' : 'Twitch';
+      const customLogo =
+        CONFIG.platformBadgeStyle === 'custom' && CONFIG.platformBadgeCustom
+          ? CONFIG.platformBadgeCustom[platform]
+          : null;
+      if (customLogo) {
+        plat.dataset.style = 'custom';
+        plat.title = label;
+        const img = document.createElement('img');
+        img.src = customLogo;
+        img.alt = label;
+        img.loading = 'lazy';
+        plat.appendChild(img);
+      } else if (CONFIG.platformBadgeStyle === 'logo') {
         plat.dataset.style = 'logo';
         plat.setAttribute('role', 'img');
-        plat.setAttribute('aria-label', platform === 'youtube' ? 'YouTube' : 'Twitch');
-        plat.title = platform === 'youtube' ? 'YouTube' : 'Twitch';
+        plat.setAttribute('aria-label', label);
+        plat.title = label;
         plat.innerHTML = PLATFORM_LOGOS[platform] || PLATFORM_LOGOS.youtube;
       } else {
         plat.textContent = platform === 'youtube' ? 'YT' : 'TW';
@@ -617,7 +657,13 @@ ${compiledAndCustomCss}
       const author = document.createElement('span');
       author.className = 'chummy-author';
       author.style.color = msg.authorColor || '#f59e0b';
-      author.textContent = msg.author + (CONFIG.showAuthorColon ? ':' : '');
+      const rawAuthor = String(msg.author || '');
+      const displayAuthor =
+        msg.platform === 'youtube'
+          ? (CONFIG.showAtPrefix ? '@' : '') + rawAuthor.replace(/^@+/, '')
+          : rawAuthor;
+      author.textContent =
+        displayAuthor + (CONFIG.showAuthorColon ? ':' : '');
       meta.appendChild(author);
 
       if (msg.highlightAmount) {
@@ -775,8 +821,25 @@ ${compiledAndCustomCss}
         if (!CONFIG.hasQueryMax && overlaySettings.maxMessages) CONFIG.maxMessages = overlaySettings.maxMessages;
         if (!CONFIG.hasQueryFade && typeof overlaySettings.fadeSeconds === 'number') CONFIG.fadeSeconds = overlaySettings.fadeSeconds;
         if (!CONFIG.hasQueryPlatform && typeof overlaySettings.showPlatformBadge === 'boolean') CONFIG.showPlatformBadge = overlaySettings.showPlatformBadge;
-        if (!CONFIG.hasQueryBadgeStyle && (overlaySettings.platformBadgeStyle === 'logo' || overlaySettings.platformBadgeStyle === 'text')) {
+        if (
+          !CONFIG.hasQueryBadgeStyle &&
+          (overlaySettings.platformBadgeStyle === 'logo' ||
+            overlaySettings.platformBadgeStyle === 'custom' ||
+            overlaySettings.platformBadgeStyle === 'text')
+        ) {
           CONFIG.platformBadgeStyle = overlaySettings.platformBadgeStyle;
+        }
+        if (CONFIG.platformBadgeStyle === 'custom') {
+          CONFIG.platformBadgeCustom = {
+            youtube:
+              typeof overlaySettings.platformBadgeCustomYouTube === 'string'
+                ? overlaySettings.platformBadgeCustomYouTube
+                : '',
+            twitch:
+              typeof overlaySettings.platformBadgeCustomTwitch === 'string'
+                ? overlaySettings.platformBadgeCustomTwitch
+                : ''
+          };
         }
         if (!CONFIG.hasQueryChannel && typeof overlaySettings.showChannelTag === 'boolean') CONFIG.showChannelTag = overlaySettings.showChannelTag;
         if (!CONFIG.hasQueryBadges && typeof overlaySettings.showBadges === 'boolean') CONFIG.showBadges = overlaySettings.showBadges;
@@ -809,6 +872,8 @@ ${compiledAndCustomCss}
           if (overlaySettings.design.bubble) {
             CONFIG.showAuthorColon =
               overlaySettings.design.bubble.metaShowColon !== false;
+            CONFIG.showAtPrefix =
+              overlaySettings.design.bubble.metaShowAtPrefix !== false;
           }
           if (overlaySettings.design.filters) {
             CONFIG.hideBots = Boolean(overlaySettings.design.filters.hideBots);

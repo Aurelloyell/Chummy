@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { displayAuthorName } from '../../shared/authorFormat';
 import { badgeRoleKey, resolveBadgeIcon } from '../../shared/badgeIcons';
 import { formatShortcut } from '../../shared/shortcuts';
 import {
@@ -8,6 +9,7 @@ import {
   Platform
 } from '../../shared/types';
 import { ChatAvatar } from './ChatAvatar';
+import { PlatformBadge } from './PlatformBadge';
 
 interface CombinedChatFeedProps {
   channels: ChannelConfig[];
@@ -51,6 +53,7 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
   const badgeMode = overlay.badgeDisplayMode ?? 'auto';
   const roleRules = overlay.design?.roles;
   const showAuthorColon = overlay.design?.bubble?.metaShowColon !== false;
+  const showAtPrefix = overlay.design?.bubble?.metaShowAtPrefix !== false;
 
   const selectedChannelIds = useMemo(
     () => new Set(channels.filter((c) => c.enabled && c.selected).map((c) => c.id)),
@@ -239,9 +242,13 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
                       minute: '2-digit'
                     })}
                   </span>
-                  <span className={`platform-pill ${msg.platform}`}>
-                    {msg.platform === 'youtube' ? 'YT' : 'TW'}
-                  </span>
+                  <PlatformBadge
+                    platform={msg.platform}
+                    style={overlay.platformBadgeStyle}
+                    customYouTube={overlay.platformBadgeCustomYouTube}
+                    customTwitch={overlay.platformBadgeCustomTwitch}
+                    className={`platform-pill ${msg.platform}`}
+                  />
                   <span className="chat-channel-tag">{msg.channelLabel}</span>
                   {msg.badges.map((b, idx) => {
                     const roleRule = roleRules ? roleRules[badgeRoleKey(b.role)] : undefined;
@@ -269,7 +276,7 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
                     );
                   })}
                   <span className="chat-author" style={{ color: msg.authorColor }}>
-                    {msg.author}
+                    {displayAuthorName(msg.author, msg.platform, showAtPrefix)}
                     {showAuthorColon ? ':' : ''}
                   </span>
                   {msg.highlightAmount && (

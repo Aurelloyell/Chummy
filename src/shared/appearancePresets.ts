@@ -89,7 +89,8 @@ export const DEFAULT_PINNED_CHAT: PinnedChatSettings = {
   fontSize: 14,
   width: 420,
   height: 520,
-  shortcut: 'Ctrl+Alt+M'
+  shortcut: 'Ctrl+Alt+M',
+  seamless: false
 };
 
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -145,9 +146,9 @@ export function sanitizePinnedChat(raw?: Partial<PinnedChatSettings>): PinnedCha
     typeof value === 'number' && Number.isFinite(value)
       ? clamp(value, 0, 1)
       : base;
-  const dimension = (value: unknown, base: number) =>
+  const dimension = (value: unknown, base: number, max: number) =>
     typeof value === 'number' && Number.isFinite(value)
-      ? clamp(Math.round(value), 240, 1200)
+      ? clamp(Math.round(value), 240, max)
       : base;
 
   return {
@@ -161,12 +162,13 @@ export function sanitizePinnedChat(raw?: Partial<PinnedChatSettings>): PinnedCha
       typeof raw?.fontSize === 'number' && Number.isFinite(raw.fontSize)
         ? clamp(Math.round(raw.fontSize), 10, 28)
         : fallback.fontSize,
-    width: dimension(raw?.width, fallback.width),
-    height: dimension(raw?.height, fallback.height),
+    width: dimension(raw?.width, fallback.width, 1600),
+    height: dimension(raw?.height, fallback.height, 4320),
     shortcut:
       typeof raw?.shortcut === 'string' && raw.shortcut.trim()
         ? raw.shortcut.trim().slice(0, 48)
-        : fallback.shortcut
+        : fallback.shortcut,
+    seamless: typeof raw?.seamless === 'boolean' ? raw.seamless : fallback.seamless
   };
 }
 
@@ -183,6 +185,18 @@ export function hexToRgba(hex: string, alpha: number): string {
   const g = Number.parseInt(full.slice(2, 4), 16);
   const b = Number.parseInt(full.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+}
+
+/**
+ * Base wash painted behind the pinned chat. The browser surface of a
+ * Picture-in-Picture window is opaque, so the opacity sliders blend the chat
+ * layers against this wash instead of the desktop.
+ */
+export function pinnedChatBackdrop(settings: PinnedChatSettings): string {
+  const glow = hexToRgba(settings.accentColor, settings.seamless ? 0.16 : 0.22);
+  const top = hexToRgba(settings.chatColor, 1);
+  const bottom = hexToRgba(settings.backgroundColor, 1);
+  return `radial-gradient(120% 82% at 50% -12%, ${glow}, transparent 62%), linear-gradient(165deg, ${top} 0%, ${bottom} 100%)`;
 }
 
 export function hubThemeCssVariables(theme: HubThemeConfig): Record<string, string> {

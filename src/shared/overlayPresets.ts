@@ -199,6 +199,7 @@ export const DEFAULT_OVERLAY_DESIGN: OverlayDesignConfig = {
     metaBubbleRotation: 0,
     metaBubbleRotationOrigin: 'center',
     metaShowColon: true,
+    metaShowAtPrefix: true,
     metaGap: 5,
     customSvgEnabled: false,
     customSvg: '',
