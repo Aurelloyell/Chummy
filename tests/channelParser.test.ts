@@ -65,6 +65,17 @@ describe('parseChannelInput', () => {
     });
   });
 
+  it('rejects Kick URLs and platform hints now that Kick is disabled', () => {
+    expect(() => parseChannelInput('https://kick.com/xqc')).toThrow();
+    expect(() => parseChannelInput('https://www.kick.com/trainwreckstv/chat')).toThrow();
+    expect(() => parseChannelInput('KickStreamer', 'kick' as never)).toThrow();
+  });
+
+  it('rejects TikTok URLs and platform hints now that TikTok is disabled', () => {
+    expect(() => parseChannelInput('https://www.tiktok.com/@uyen.ii/live')).toThrow();
+    expect(() => parseChannelInput('uyen.ii', 'tiktok' as never)).toThrow();
+  });
+
   it('respects YouTube platform hint for bare handles', () => {
     expect(parseChannelInput('MySecondYT', 'youtube')).toMatchObject({
       platform: 'youtube',
@@ -88,9 +99,12 @@ describe('parseChannelInput', () => {
 });
 
 describe('security helpers', () => {
-  it('allows only YouTube and Twitch HTTPS fetch URLs', () => {
+  it('allows only supported platform HTTPS fetch URLs', () => {
     expect(isAllowedFetchUrl('https://www.youtube.com/@LofiGirl/live')).toBe(true);
     expect(isAllowedFetchUrl('https://gql.twitch.tv/gql')).toBe(true);
+    expect(isAllowedFetchUrl('https://www.tiktok.com/api-live/user/room/?aid=1988')).toBe(false);
+    expect(isAllowedFetchUrl('https://kick.com/api/v2/channels/xqc')).toBe(false);
+    expect(isAllowedFetchUrl('https://web.kick.com/api/v1/realtime/connection')).toBe(false);
     expect(isAllowedFetchUrl('http://127.0.0.1:8080/internal')).toBe(false);
     expect(isAllowedFetchUrl('https://169.254.169.254/latest/meta-data')).toBe(false);
   });
@@ -98,6 +112,10 @@ describe('security helpers', () => {
   it('filters image URLs and escapes closing style tags in CSS', () => {
     expect(sanitizeImageUrl('https://yt4.ggpht.com/abc=s32')).toBe('https://yt4.ggpht.com/abc=s32');
     expect(sanitizeImageUrl('https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0')).toBeTruthy();
+    expect(sanitizeImageUrl('https://files.kick.com/emotes/123/fullsize')).toBeUndefined();
+    expect(
+      sanitizeImageUrl('https://p16-webcast.tiktokcdn.com/webcast-va/badge.png')
+    ).toBeUndefined();
     expect(sanitizeImageUrl('javascript:alert(1)')).toBeUndefined();
     expect(sanitizeImageUrl('https://evil.example/a.png')).toBeUndefined();
     expect(sanitizeCustomCss('body{}</style><script>alert(1)</script>')).not.toContain('</style>');

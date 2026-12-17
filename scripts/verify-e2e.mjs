@@ -56,6 +56,12 @@ async function main() {
     if (!overlayHtml.includes('class="chummy-overlay"') || !overlayHtml.includes('data-direction="top"')) {
       throw new Error('Overlay HTML missing expected OBS selectors');
     }
+    if (!overlayHtml.includes('M4.3 2 2 6.5')) {
+      throw new Error('Overlay HTML missing Twitch platform logo');
+    }
+    if (/tiktok/i.test(overlayHtml)) {
+      throw new Error('Disabled TikTok should not appear in overlay HTML');
+    }
 
     // 3. Connect WS and verify test message delivery + settings custom CSS update
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
@@ -92,6 +98,15 @@ async function main() {
     });
     if (msgRes.status !== 201) throw new Error('Failed to send test message');
 
+    const disabledTiktokRes = await fetch(`${baseUrl}/api/test-message`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'tiktok', author: 'E2ETikTok', text: 'Should be rejected' })
+    });
+    if (disabledTiktokRes.status !== 400) {
+      throw new Error(`Expected disabled TikTok test message to return 400, got ${disabledTiktokRes.status}`);
+    }
+
     const burstRes = await fetch(`${baseUrl}/api/test-burst`, { method: 'POST' });
     if (burstRes.status !== 201) throw new Error('Failed to send sample burst');
 
@@ -100,6 +115,9 @@ async function main() {
 
     if (!events.some((e) => e.type === 'chat_message' && e.message.rawText === 'E2E Overlay Check')) {
       throw new Error('Did not observe test chat_message over WebSocket');
+    }
+    if (events.some((e) => e.type === 'chat_message' && e.message.platform === 'tiktok')) {
+      throw new Error('Disabled TikTok test message should not be broadcast');
     }
 
     console.log('E2E_OK');

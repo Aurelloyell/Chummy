@@ -148,4 +148,79 @@ describe('ChatHub multi-YouTube + Twitch orchestration', () => {
     expect(reloaded.getChannel(yt2.id)?.enabled).toBe(true);
     reloaded.stop();
   });
+
+  it('cleans legacy Kick channels/settings and rejects new Kick channels or messages', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'chummy-hub-'));
+    tempDirs.push(dir);
+    const configPath = path.join(dir, 'config.json');
+    await fs.writeFile(
+      configPath,
+      JSON.stringify({
+        channels: [
+          {
+            id: 'kc-12345678',
+            platform: 'kick',
+            input: 'xqc',
+            handleOrLogin: 'xqc',
+            displayName: 'xqc',
+            avatarUrl: null,
+            accentColor: '#53fc18',
+            enabled: true,
+            selected: true,
+            connectWhenOffline: true,
+            pinnedVideoId: null
+          },
+          {
+            id: 'tt-12345678',
+            platform: 'tiktok',
+            input: 'tiktoker',
+            handleOrLogin: '@tiktoker',
+            displayName: '@tiktoker',
+            avatarUrl: null,
+            accentColor: '#fe2c55',
+            enabled: true,
+            selected: true,
+            connectWhenOffline: true,
+            pinnedVideoId: null
+          }
+        ],
+        settings: {
+          overlay: {
+            platformBadgeStyle: 'custom',
+            platformBadgeCustomKick: 'https://cdn.example.com/kick.png',
+            platformBadgeCustomTiktok: 'https://cdn.example.com/tiktok.png',
+            platformBadgeCustomTwitch: 'https://cdn.example.com/twitch.png'
+          }
+        }
+      })
+    );
+
+    const { hub } = createMockHub(configPath);
+    await hub.init(false);
+    expect(hub.getChannels()).toHaveLength(0);
+    expect('platformBadgeCustomKick' in hub.getSettings().overlay).toBe(false);
+    expect('platformBadgeCustomTiktok' in hub.getSettings().overlay).toBe(false);
+    expect(hub.getSettings().overlay.platformBadgeCustomTwitch).toBe(
+      'https://cdn.example.com/twitch.png'
+    );
+
+    await expect(
+      hub.addChannel('xqc', { platformHint: 'kick' as never, skipInitialCheck: true })
+    ).rejects.toThrow(/Unsupported platform/);
+    await expect(
+      hub.addChannel('tiktoker', { platformHint: 'tiktok' as never, skipInitialCheck: true })
+    ).rejects.toThrow(/Unsupported platform/);
+    expect(() => hub.pushSyntheticMessage({ platform: 'kick' as never })).toThrow(
+      /Unsupported platform/
+    );
+    expect(() => hub.pushSyntheticMessage({ platform: 'tiktok' as never })).toThrow(
+      /Unsupported platform/
+    );
+
+    await hub.persistNow();
+    const saved = await fs.readFile(configPath, 'utf8');
+    expect(saved.toLowerCase()).not.toContain('kick');
+    expect(saved.toLowerCase()).not.toContain('tiktok');
+    hub.stop();
+  });
 });

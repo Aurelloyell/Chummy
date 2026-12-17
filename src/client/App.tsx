@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_HUB_THEME,
+  DEFAULT_HUB_UI,
   DEFAULT_PINNED_CHAT,
   hubThemeCssVariables,
-  isLightHubTheme
+  isLightHubTheme,
+  sanitizeHubUi
 } from '../shared/appearancePresets';
 import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets';
 import { eventMatchesShortcut, normalizeShortcut } from '../shared/shortcuts';
@@ -48,7 +50,13 @@ const DEFAULT_CLIENT_SETTINGS: AppSettings = {
     customCss: ''
   },
   hubTheme: { ...DEFAULT_HUB_THEME },
+  hubUi: DEFAULT_HUB_UI,
   pinnedChat: { ...DEFAULT_PINNED_CHAT }
+};
+
+const TEST_AUTHORS: Record<Platform, string> = {
+  youtube: 'YoshiViewer',
+  twitch: 'KappaTester'
 };
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -93,8 +101,9 @@ export const App: React.FC = () => {
       root.style.setProperty(name, value);
     }
     root.dataset.theme = hubTheme.preset;
+    root.dataset.hub = sanitizeHubUi(settings.hubUi);
     root.style.colorScheme = isLightHubTheme(hubTheme) ? 'light' : 'dark';
-  }, [hubTheme]);
+  }, [hubTheme, settings.hubUi]);
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -238,93 +247,90 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  async function handleAddChannel(input: string, platformHint?: Platform) {
+  const handleAddChannel = useCallback(async (input: string, platformHint?: Platform) => {
     await apiJson('/api/channels', {
       method: 'POST',
       body: JSON.stringify({ input, platformHint })
     });
-  }
+  }, []);
 
-  async function handleToggleEnabled(ch: ChannelConfig) {
+  const handleToggleEnabled = useCallback(async (ch: ChannelConfig) => {
     await apiJson(`/api/channels/${encodeURIComponent(ch.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ enabled: !ch.enabled })
     });
-  }
+  }, []);
 
-  async function handleToggleSelected(ch: ChannelConfig) {
+  const handleToggleSelected = useCallback(async (ch: ChannelConfig) => {
     await apiJson(`/api/channels/${encodeURIComponent(ch.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ selected: !ch.selected })
     });
-  }
+  }, []);
 
-  async function handleToggleOfflineConnect(ch: ChannelConfig) {
+  const handleToggleOfflineConnect = useCallback(async (ch: ChannelConfig) => {
     await apiJson(`/api/channels/${encodeURIComponent(ch.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ connectWhenOffline: !ch.connectWhenOffline })
     });
-  }
+  }, []);
 
-  async function handlePinVideo(ch: ChannelConfig, videoId: string | null) {
+  const handlePinVideo = useCallback(async (ch: ChannelConfig, videoId: string | null) => {
     await apiJson(`/api/channels/${encodeURIComponent(ch.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ pinnedVideoId: videoId })
     });
-  }
+  }, []);
 
-  async function handleCheckNow(channelId: string) {
+  const handleCheckNow = useCallback(async (channelId: string) => {
     await apiJson(`/api/channels/${encodeURIComponent(channelId)}/check`, {
       method: 'POST'
     });
-  }
+  }, []);
 
-  async function handleRemove(channelId: string) {
+  const handleRemove = useCallback(async (channelId: string) => {
     await apiJson(`/api/channels/${encodeURIComponent(channelId)}`, {
       method: 'DELETE'
     });
-  }
+  }, []);
 
-  async function handleScanAll() {
+  const handleScanAll = useCallback(async () => {
     setScanningAll(true);
     try {
       await apiJson('/api/channels/scan', { method: 'POST' });
     } finally {
       setScanningAll(false);
     }
-  }
+  }, []);
 
-  async function handleSelectAllLive() {
+  const handleSelectAllLive = useCallback(async () => {
     await apiJson('/api/channels/select-live', { method: 'POST' });
-  }
+  }, []);
 
-  async function handleSaveSettings(patch: Partial<AppSettings>) {
+  const handleSaveSettings = useCallback(async (patch: Partial<AppSettings>) => {
     const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify(patch)
     });
     setSettings(res.settings);
-  }
+  }, []);
 
-  async function handleSaveOverlaySettings(patch: Partial<OverlaySettings>) {
+  const handleSaveOverlaySettings = useCallback(async (overlay: OverlaySettings) => {
     await handleSaveSettings({
-      overlay: {
-        ...settings.overlay,
-        ...patch
-      }
+      overlay
     });
-  }
+  }, [handleSaveSettings]);
 
-  async function handleSendTestMessage(
+  const handleSendTestMessage = useCallback(async (
     platform: Platform,
     eventType: ChatMessage['eventType']
-  ) {
+  ) => {
     await apiJson('/api/test-message', {
       method: 'POST',
       body: JSON.stringify({
         platform,
         eventType,
-        author: platform === 'youtube' ? 'YoshiViewer' : 'KappaTester',
+        author: TEST_AUTHORS[platform],
         text:
           eventType === 'superchat'
             ? 'Test Super Chat across multiple YouTube channels!'
@@ -335,15 +341,21 @@ export const App: React.FC = () => {
           eventType === 'superchat' ? '$5.00' : eventType === 'cheer' ? '500 Bits' : undefined
       })
     });
-  }
+  }, []);
 
-  async function handleSendSampleBurst() {
+  const handleSendSampleBurst = useCallback(async () => {
     await apiJson('/api/test-burst', { method: 'POST' });
-  }
+  }, []);
 
-  async function handleClearMessages() {
+  const handleClearMessages = useCallback(async () => {
     await apiJson('/api/messages/clear', { method: 'POST' });
-  }
+  }, []);
+
+  const handleTogglePinnedChat = useCallback(() => {
+    void togglePinnedChat();
+  }, [togglePinnedChat]);
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const liveCount = channels.filter((c) => c.enabled && c.liveState.isLive).length;
   const ytCount = channels.filter((c) => c.platform === 'youtube').length;
@@ -504,7 +516,7 @@ export const App: React.FC = () => {
               pinnedSupported={pinnedWindow.supported}
               pinShortcut={pinShortcut}
               pinNotice={pinnedWindow.notice}
-              onTogglePinnedChat={() => void togglePinnedChat()}
+              onTogglePinnedChat={handleTogglePinnedChat}
               onClearMessages={handleClearMessages}
               onSendTestMessage={handleSendTestMessage}
             />
@@ -532,7 +544,7 @@ export const App: React.FC = () => {
       <SettingsModal
         open={settingsOpen}
         settings={settings}
-        onClose={() => setSettingsOpen(false)}
+        onClose={closeSettings}
         onSave={handleSaveSettings}
       />
     </div>

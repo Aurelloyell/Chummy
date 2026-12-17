@@ -20,6 +20,8 @@ const ALLOWED_IMAGE_HOSTS = [
   'yt4.ggpht.com',
   '.jtvnw.net',
   'static-cdn.jtvnw.net',
+  '.ibytedtos.com',
+  '.byteimg.com',
   'cdn.7tv.app',
   'cdn.betterttv.net',
   'cdn.frankerfacez.com'

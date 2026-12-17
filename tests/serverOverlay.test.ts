@@ -89,6 +89,17 @@ describe('HTTP API, WebSocket broadcast, and OBS /overlay', () => {
       });
       expect(testRes.status).toBe(201);
 
+      const kickTestRes = await fetch(`${baseUrl}/api/test-message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: 'kick',
+          author: 'UnsupportedViewer',
+          text: 'Should be rejected'
+        })
+      });
+      expect(kickTestRes.status).toBe(400);
+
       await fetch(`${baseUrl}/api/channels`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

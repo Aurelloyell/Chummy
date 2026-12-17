@@ -26,6 +26,10 @@ import {
 } from '../src/shared/shortcuts.js';
 import {
   customPlatformBadgeLogo,
+  platformBadgeLogosFromSettings,
+  PLATFORM_BADGE_NAME,
+  PLATFORM_BADGE_TEXT,
+  PLATFORM_LOGO_PATHS,
   sanitizePlatformBadgeLogo,
   sanitizePlatformBadgeStyle
 } from '../src/shared/platformBadges.js';
@@ -109,7 +113,7 @@ describe('Pinned chat settings', () => {
 
   it('allows tall pinned windows without clipping the vertical size', () => {
     expect(sanitizePinnedChat({ height: 2160 }).height).toBe(2160);
-    expect(sanitizePinnedChat({ height: 99999 }).height).toBe(4320);
+    expect(sanitizePinnedChat({ height: 99999 }).height).toBe(10000);
   });
 });
 
@@ -130,11 +134,54 @@ describe('Platform badge customization', () => {
     expect(sanitizePlatformBadgeStyle('logo')).toBe('logo');
     expect(sanitizePlatformBadgeStyle('custom')).toBe('custom');
     expect(sanitizePlatformBadgeStyle('bogus')).toBe('text');
-    expect(customPlatformBadgeLogo('twitch', 'custom', '', '')).toBeNull();
+    expect(customPlatformBadgeLogo('twitch', 'custom', {})).toBeNull();
     expect(
-      customPlatformBadgeLogo('twitch', 'custom', '', 'https://cdn.example.com/twitch.png')
+      customPlatformBadgeLogo('twitch', 'custom', {
+        twitch: 'https://cdn.example.com/twitch.png'
+      })
     ).toBe('https://cdn.example.com/twitch.png');
-    expect(customPlatformBadgeLogo('twitch', 'logo', '', 'https://cdn.example.com/t.png')).toBeNull();
+    expect(
+      customPlatformBadgeLogo('twitch', 'logo', { twitch: 'https://cdn.example.com/t.png' })
+    ).toBeNull();
+  });
+
+  it('ships YouTube and Twitch badge metadata and custom logos', () => {
+    expect(PLATFORM_BADGE_TEXT.youtube).toBe('YT');
+    expect(PLATFORM_BADGE_TEXT.twitch).toBe('TW');
+    expect(PLATFORM_BADGE_NAME.youtube).toBe('YouTube');
+    expect(PLATFORM_BADGE_NAME.twitch).toBe('Twitch');
+    expect(PLATFORM_LOGO_PATHS.youtube.length).toBeGreaterThan(20);
+    expect(PLATFORM_LOGO_PATHS.twitch.length).toBeGreaterThan(20);
+
+    const logos = platformBadgeLogosFromSettings({
+      platformBadgeCustomTwitch: 'https://cdn.example.com/twitch.png',
+      platformBadgeCustomYouTube: 'javascript:alert(1)'
+    });
+    expect(logos.twitch).toBe('https://cdn.example.com/twitch.png');
+    expect(sanitizePlatformBadgeLogo(logos.youtube)).toBe('');
+    expect(customPlatformBadgeLogo('twitch', 'custom', logos)).toBe(
+      'https://cdn.example.com/twitch.png'
+    );
+    expect(customPlatformBadgeLogo('youtube', 'custom', logos)).toBeNull();
+  });
+
+  it('drops legacy Kick and TikTok overlay fields from settings', () => {
+    const settings = mergeAppSettings(
+      rawSettings({
+        overlay: {
+          platformBadgeStyle: 'custom',
+          platformBadgeCustomKick: 'https://cdn.example.com/kick.png',
+          platformBadgeCustomTiktok: 'https://cdn.example.com/tiktok.png',
+          platformBadgeCustomTwitch: 'https://cdn.example.com/twitch.png'
+        }
+      })
+    );
+
+    expect('platformBadgeCustomKick' in settings.overlay).toBe(false);
+    expect('platformBadgeCustomTiktok' in settings.overlay).toBe(false);
+    expect(settings.overlay.platformBadgeCustomTwitch).toBe(
+      'https://cdn.example.com/twitch.png'
+    );
   });
 
   it('sanitizes custom platform logos and the YouTube @ prefix through settings', () => {

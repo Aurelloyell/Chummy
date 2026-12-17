@@ -15,6 +15,7 @@ const TWITCH_GQL_URL = 'https://gql.twitch.tv/gql';
 const TWITCH_WEB_CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
 const TWITCH_IRC_WS = 'wss://irc-ws.chat.twitch.tv:443';
 const TWITCH_GLOBAL_BADGES_URL = 'https://api.ivr.fi/v2/twitch/badges/global';
+const TWITCH_CHANNEL_BADGES_URL = 'https://api.ivr.fi/v2/twitch/badges/channel';
 const GLOBAL_BADGE_TTL_MS = 6 * 60 * 60 * 1000;
 const GLOBAL_BADGE_RETRY_MS = 5 * 60 * 1000;
 
@@ -178,6 +179,15 @@ export function parseTwitchGlobalBadges(payload: any): Map<string, string> {
     }
   }
   return images;
+}
+
+/**
+ * Channel badges mirror Helix /chat/badges?broadcaster_id=... The public
+ * mirror accepts a login and returns the same {set_id, versions[]} shape as
+ * the global endpoint, so the parser is shared.
+ */
+export function parseTwitchChannelBadges(payload: any): Map<string, string> {
+  return parseTwitchGlobalBadges(payload);
 }
 
 function parseTwitchEmoteSegments(text: string, emotesTag: string | undefined): ChatSegment[] {
@@ -384,6 +394,8 @@ export class TwitchChannelWorker {
   private checkInFlight = false;
   private twitchUserId: string | null = null;
   private channelBadgeImages = new Map<string, string>();
+  private channelBadgesLogin: string | null = null;
+  private channelBadgesLoadedAt = 0;
   private badgeImages = new Map<string, string>();
   private static emoteCache = new ThirdPartyEmoteCache();
   private static chatterAvatarCache = new Map<string, string | null>();
@@ -401,6 +413,38 @@ export class TwitchChannelWorker {
 
   private rebuildBadgeImages(global: Map<string, string>): void {
     this.badgeImages = new Map([...global, ...this.channelBadgeImages]);
+  }
+
+  /**
+   * Channel badges power subscriber, founder, and bit-tier artwork that the
+   * global set cannot describe. The GQL broadcastBadges query is often empty,
+   * so the public Helix-shaped mirror is the dependable source.
+   */
+  private async loadChannelBadges(): Promise<void> {
+    const login = this.channel.handleOrLogin.trim().toLowerCase();
+    if (!login) return;
+    const now = Date.now();
+    if (
+      this.channelBadgesLogin === login &&
+      now - this.channelBadgesLoadedAt < GLOBAL_BADGE_TTL_MS
+    ) {
+      return;
+    }
+    const url = `${TWITCH_CHANNEL_BADGES_URL}?login=${encodeURIComponent(login)}`;
+    try {
+      if (!isAllowedFetchUrl(url)) return;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const images = parseTwitchChannelBadges(await res.json());
+      if (images.size > 0) {
+        this.channelBadgeImages = new Map([...this.channelBadgeImages, ...images]);
+        this.rebuildBadgeImages(TwitchChannelWorker.globalBadgeImages);
+      }
+      this.channelBadgesLogin = login;
+      this.channelBadgesLoadedAt = now;
+    } catch {
+      // Badge artwork is decorative; keep the built-in role icons on failure.
+    }
   }
 
   private loadGlobalBadges(): Promise<Map<string, string>> {
@@ -505,7 +549,10 @@ export class TwitchChannelWorker {
             parsed = parseTwitchGqlResponse(json);
             const channelBadges = parseTwitchBroadcastBadges(json);
             if (channelBadges.size > 0) {
-              this.channelBadgeImages = channelBadges;
+              this.channelBadgeImages = new Map([
+                ...this.channelBadgeImages,
+                ...channelBadges
+              ]);
               this.rebuildBadgeImages(TwitchChannelWorker.globalBadgeImages);
             }
           }
@@ -513,6 +560,8 @@ export class TwitchChannelWorker {
           // Fall back to HTML scrape below
         }
       }
+
+      await this.loadChannelBadges();
 
       if (!parsed) {
         const pageUrl = `https://www.twitch.tv/${encodeURIComponent(this.channel.handleOrLogin)}`;

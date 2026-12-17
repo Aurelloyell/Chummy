@@ -12,6 +12,7 @@ import {
 import { sanitizeHubTheme, sanitizePinnedChat } from '../shared/appearancePresets.js';
 import { parseChannelInput } from './channelParser.js';
 import { buildFullOverlayCss, ConfigStore, DEFAULT_SETTINGS, mergeAppSettings } from './configStore.js';
+import { isSupportedPlatform } from '../shared/platforms.js';
 import { sanitizeCssColor, sanitizeCustomCss } from './security.js';
 import { TwitchChannelWorker, TwitchMonitorCallbacks } from './twitchMonitor.js';
 import { YouTubeChannelWorker, YouTubeMonitorCallbacks } from './youtubeMonitor.js';
@@ -26,6 +27,16 @@ const CHANNEL_ACCENTS = [
   '#FB923C',
   '#2DD4BF'
 ];
+
+const CHANNEL_ID_PREFIX: Record<Platform, string> = {
+  youtube: 'yt',
+  twitch: 'tw'
+};
+
+const DEMO_CHANNEL: Record<Platform, { label: string; color: string; authorColor: string }> = {
+  youtube: { label: '@DemoYouTube', color: '#EF4444', authorColor: '#F59E0B' },
+  twitch: { label: 'demotwitch', color: '#7C3AED', authorColor: '#38BDF8' }
+};
 
 function makeDemoAvatar(name: string, color: string): string {
   const initial = (name.replace(/[^a-z0-9]/gi, '')[0] || '?').toUpperCase();
@@ -234,7 +245,7 @@ export class ChatHub {
 
     const index = this.channels.size;
     const channel: ChannelConfig = {
-      id: `${parsed.platform === 'youtube' ? 'yt' : 'tw'}-${crypto.randomUUID().slice(0, 8)}`,
+      id: `${CHANNEL_ID_PREFIX[parsed.platform]}-${crypto.randomUUID().slice(0, 8)}`,
       platform: parsed.platform,
       input: rawInput.trim(),
       handleOrLogin: parsed.handleOrLogin,
@@ -243,7 +254,8 @@ export class ChatHub {
       accentColor: CHANNEL_ACCENTS[index % CHANNEL_ACCENTS.length],
       enabled: options?.enabled ?? true,
       selected: options?.selected ?? false,
-      connectWhenOffline: options?.connectWhenOffline ?? parsed.platform === 'twitch',
+      connectWhenOffline:
+        options?.connectWhenOffline ?? parsed.platform === 'twitch',
       pinnedVideoId: parsed.pinnedVideoId,
       liveState: {
         status: 'checking',
@@ -371,6 +383,10 @@ export class ChatHub {
                   ...this.settings.overlay.design.vector,
                   ...(patch.overlay.design.vector ?? {})
                 },
+                vectors:
+                  patch.overlay.design.vectors !== undefined
+                    ? patch.overlay.design.vectors
+                    : this.settings.overlay.design.vectors,
                 filters: {
                   ...this.settings.overlay.design.filters,
                   ...(patch.overlay.design.filters ?? {})
@@ -384,6 +400,8 @@ export class ChatHub {
         }
       : this.settings.overlay;
 
+    const previousAutoDetect = this.settings.autoDetectEnabled;
+    const previousPollSeconds = this.settings.pollIntervalSeconds;
     const pollSeconds =
       typeof patch.pollIntervalSeconds === 'number'
         ? Math.max(10, Math.min(300, Math.round(patch.pollIntervalSeconds)))
@@ -414,7 +432,12 @@ export class ChatHub {
       this.messages = this.messages.slice(-this.settings.maxBufferMessages);
     }
 
-    this.restartPollTimer();
+    if (
+      this.settings.autoDetectEnabled !== previousAutoDetect ||
+      this.settings.pollIntervalSeconds !== previousPollSeconds
+    ) {
+      this.restartPollTimer();
+    }
     this.emit({
       type: 'settings_update',
       settings: this.settings,
@@ -482,6 +505,9 @@ export class ChatHub {
     authorAvatar?: string | null;
   }): ChatMessage {
     const requestedPlatform = input.platform;
+    if (requestedPlatform !== undefined && !isSupportedPlatform(requestedPlatform)) {
+      throw new Error('Unsupported platform. Choose YouTube or Twitch.');
+    }
     const target =
       (input.channelId && this.channels.get(input.channelId)) ||
       (requestedPlatform
@@ -491,21 +517,14 @@ export class ChatHub {
 
     const platform: Platform = requestedPlatform || target?.platform || 'youtube';
     const useTargetLabel = target && target.platform === platform;
+    const demo = DEMO_CHANNEL[platform];
     const author = input.author?.trim() || 'StreamTester';
-    const authorColor = platform === 'youtube' ? '#F59E0B' : '#38BDF8';
+    const authorColor = demo.authorColor;
     const message: ChatMessage = {
       id: `test:${crypto.randomUUID().slice(0, 8)}`,
       channelId: useTargetLabel ? target.id : `demo-${platform}`,
-      channelLabel: useTargetLabel
-        ? target.displayName
-        : platform === 'youtube'
-          ? '@DemoYouTube'
-          : 'demotwitch',
-      channelColor: useTargetLabel
-        ? target.accentColor
-        : platform === 'youtube'
-          ? '#EF4444'
-          : '#7C3AED',
+      channelLabel: useTargetLabel ? target.displayName : demo.label,
+      channelColor: useTargetLabel ? target.accentColor : demo.color,
       platform,
       eventType: input.eventType || 'chat',
       author,
@@ -586,7 +605,7 @@ export class ChatHub {
         text: '!discord',
         eventType: 'chat',
         badges: []
-      }
+      },
     ];
 
     return samples.map((s, idx) => {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PLATFORM_BADGE_COLOR, PLATFORM_BADGE_TEXT } from '../../shared/platformBadges';
 import { ChannelConfig, Platform } from '../../shared/types';
 
 const ChannelAvatar: React.FC<{ channel: ChannelConfig }> = ({ channel }) => {
@@ -23,7 +24,7 @@ const ChannelAvatar: React.FC<{ channel: ChannelConfig }> = ({ channel }) => {
   return (
     <span
       className="channel-avatar-fallback"
-      style={{ background: channel.platform === 'youtube' ? '#DC2626' : '#7C3AED' }}
+      style={{ background: PLATFORM_BADGE_COLOR[channel.platform] }}
       aria-hidden="true"
     >
       {channel.displayName.slice(0, 1).toUpperCase()}
@@ -46,7 +47,7 @@ interface ChannelSidebarProps {
   hiddenOnMobile: boolean;
 }
 
-export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
+const ChannelSidebarInner: React.FC<ChannelSidebarProps> = ({
   channels,
   loading,
   scanningAll,
@@ -115,7 +116,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="@YT_handle, URL, or twitch_name"
+            placeholder="@YT_handle, twitch_name, or YouTube URL"
             disabled={submitting}
           />
           <div className="add-channel-row">
@@ -197,7 +198,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                           {ch.displayName}
                         </span>
                         <span className={`platform-pill ${ch.platform}`}>
-                          {ch.platform === 'youtube' ? 'YT' : 'TW'}
+                          {PLATFORM_BADGE_TEXT[ch.platform]}
                         </span>
                       </div>
                       <div className="channel-handle" title={ch.handleOrLogin}>
@@ -302,3 +303,5 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     </aside>
   );
 };
+
+export const ChannelSidebar = React.memo(ChannelSidebarInner);

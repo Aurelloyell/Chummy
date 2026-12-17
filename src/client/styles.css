@@ -667,6 +667,14 @@ button, input, select, textarea {
   gap: 8px;
 }
 
+.chat-history-note {
+  flex: 0 0 auto;
+  padding: 2px 8px 4px;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
 .chat-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -983,6 +991,118 @@ button, input, select, textarea {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 6px;
+}
+
+.anim-action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.anim-details > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  list-style-position: inside;
+  user-select: none;
+}
+
+.anim-details[open] > summary {
+  margin-bottom: 2px;
+}
+
+.anim-details:not([open]) {
+  gap: 0;
+}
+
+.anim-subhead {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.anim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.anim-number {
+  min-height: 36px;
+  margin-top: 0;
+}
+
+.anim-preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.anim-group-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.anim-preset-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.anim-preset-item > .switch-btn {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+.anim-preset-item > .icon-action-btn {
+  flex: 0 0 auto;
+}
+
+.anim-save-preset {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(120px, 0.8fr) auto;
+  gap: 8px;
+  align-items: end;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 10px;
+}
+
+.keyframe-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-canvas);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.keyframe-card > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .anim-save-preset {
+    grid-template-columns: 1fr;
+  }
 }
 
 .preview-stage.bg-scene {
@@ -1644,14 +1764,20 @@ button, input, select, textarea {
   flex-direction: column;
   height: 100dvh;
   min-height: 0;
+  padding: 8px;
   font-family: var(--font-sans);
   overflow: hidden;
   position: relative;
 }
 
+.pinned-chat.is-seamless {
+  padding: 0;
+}
+
 .pinned-chat.is-seamless .pinned-chat-feed {
   padding: 9px 9px 10px;
   gap: 2px;
+  border-radius: 0;
 }
 
 .pinned-chat.is-seamless .pinned-chat-row {
@@ -1689,6 +1815,8 @@ button, input, select, textarea {
   flex-direction: column;
   gap: 6px;
   scrollbar-width: thin;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 .pinned-chat-empty {
@@ -1813,5 +1941,350 @@ button, input, select, textarea {
   .settings-shortcut-row {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+/* Numeric-capable design sliders */
+.range-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.range-control input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--accent-amber);
+}
+
+.range-number {
+  width: 72px;
+  min-height: 30px;
+  padding: 4px 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-apply-btn {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.range-apply-btn:hover {
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+
+/* Multi-vector ornament list */
+.vector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.vector-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.vector-list-item.is-active {
+  border-color: var(--accent-amber);
+  background: color-mix(in srgb, var(--accent-amber) 12%, var(--bg-canvas));
+}
+
+.vector-list-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vector-list-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.vector-list-dot.is-on {
+  background: var(--live-text, #34d399);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--live-text, #34d399) 22%, transparent);
+}
+
+.vector-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vector-list-meta {
+  flex-shrink: 0;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+
+.vector-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vector-list-actions .icon-action-btn {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+}
+
+/* Hub interface style picker */
+.hub-ui-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.hub-ui-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hub-ui-option:hover {
+  border-color: var(--border-strong);
+}
+
+.hub-ui-option.is-active {
+  border-color: var(--accent-amber);
+  background: color-mix(in srgb, var(--accent-amber) 10%, var(--bg-canvas));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-amber) 40%, transparent);
+}
+
+.hub-ui-preview {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 4px;
+  width: 64px;
+  height: 46px;
+  flex-shrink: 0;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.hub-ui-preview span {
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+
+.hub-ui-preview span:first-child {
+  grid-row: 1 / -1;
+  background: var(--bg-elevated);
+}
+
+.hub-ui-preview-choom span:nth-child(2) {
+  background: color-mix(in srgb, var(--accent-amber) 70%, var(--border-strong));
+}
+
+.hub-ui-preview-chum {
+  gap: 2px;
+  padding: 4px;
+}
+
+.hub-ui-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-ui-copy strong {
+  font-size: 13px;
+}
+
+.hub-ui-copy span {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+/* Choom: polished workspace shell. Chum keeps the legacy compact layout. */
+html[data-hub="choom"] .app-shell {
+  background:
+    radial-gradient(1100px 520px at 12% -12%, color-mix(in srgb, var(--accent-amber) 10%, transparent), transparent 62%),
+    radial-gradient(900px 480px at 92% 4%, color-mix(in srgb, #6366f1 9%, transparent), transparent 58%),
+    var(--bg-canvas);
+}
+
+html[data-hub="choom"] .topbar {
+  padding: 12px 20px;
+  background: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom-color: color-mix(in srgb, var(--border-hairline) 70%, transparent);
+}
+
+html[data-hub="choom"] .brand-icon {
+  border-radius: 9px;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent-amber) 34%, transparent);
+}
+
+html[data-hub="choom"] .summary-chip {
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+html[data-hub="choom"] .btn,
+html[data-hub="choom"] .input,
+html[data-hub="choom"] .select,
+html[data-hub="choom"] .css-textarea,
+html[data-hub="choom"] .mono-input {
+  border-radius: 9px;
+}
+
+html[data-hub="choom"] .btn {
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+html[data-hub="choom"] .btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html[data-hub="choom"] .workspace {
+  gap: 0;
+}
+
+html[data-hub="choom"] .channel-rail {
+  background: color-mix(in srgb, var(--bg-surface) 64%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+html[data-hub="choom"] .channel-card {
+  border-radius: 12px;
+  border-color: color-mix(in srgb, var(--border-hairline) 74%, transparent);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+html[data-hub="choom"] .channel-card:hover {
+  border-color: var(--border-strong);
+}
+
+html[data-hub="choom"] .channel-card.is-selected {
+  box-shadow: inset 2px 0 0 var(--accent-amber);
+}
+
+html[data-hub="choom"] .stage-tabs,
+html[data-hub="choom"] .chat-toolbar {
+  background: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+html[data-hub="choom"] .tab-btn {
+  border-radius: 999px;
+  padding: 6px 16px;
+}
+
+html[data-hub="choom"] .tab-btn[aria-selected="true"] {
+  border-bottom-width: 1px;
+  border-color: color-mix(in srgb, var(--accent-amber) 46%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent-amber) 14%, var(--bg-elevated));
+  color: var(--accent-amber);
+}
+
+html[data-hub="choom"] .chat-row {
+  border-radius: 10px;
+  border-bottom-color: color-mix(in srgb, var(--border-hairline) 58%, transparent);
+}
+
+html[data-hub="choom"] .studio-card,
+html[data-hub="choom"] .settings-section {
+  border-radius: 14px;
+  border-color: color-mix(in srgb, var(--border-hairline) 72%, transparent);
+  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, #fff 4%, transparent) inset, 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+
+html[data-hub="choom"] .studio-card h3,
+html[data-hub="choom"] .settings-section-title {
+  letter-spacing: -0.01em;
+}
+
+html[data-hub="choom"] .subtab-btn,
+html[data-hub="choom"] .switch-btn,
+html[data-hub="choom"] .theme-card-btn,
+html[data-hub="choom"] .theme-preset-card,
+html[data-hub="choom"] .vector-preset-btn {
+  border-radius: 10px;
+}
+
+html[data-hub="choom"] .modal-panel {
+  border-radius: 18px;
+  border-color: var(--border-strong);
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55);
+}
+
+html[data-hub="choom"] .modal-header {
+  border-bottom-color: color-mix(in srgb, var(--border-hairline) 70%, transparent);
+}
+
+html[data-hub="choom"] .overlay-config-pane {
+  gap: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-hub="choom"] .btn,
+  html[data-hub="choom"] .channel-card {
+    transition: none;
+  }
+  html[data-hub="choom"] .btn:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .range-control {
+    grid-template-columns: minmax(0, 1fr) 64px auto;
+  }
+  .range-number {
+    width: 64px;
+  }
+  html[data-hub="choom"] .topbar,
+  html[data-hub="choom"] .stage-tabs,
+  html[data-hub="choom"] .chat-toolbar {
+    backdrop-filter: none;
   }
 }

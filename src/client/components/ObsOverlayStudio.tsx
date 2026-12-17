@@ -1,13 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { compileOverlayDesignCss } from '../../shared/overlayCssCompiler';
-import { DEFAULT_OVERLAY_DESIGN, DEFAULT_ROLE_STYLES, OVERLAY_THEMES } from '../../shared/overlayPresets';
+import { toOverlayWireSettings } from '../../shared/overlayWire';
+import {
+  DEFAULT_OVERLAY_DESIGN,
+  DEFAULT_ROLE_STYLES,
+  MAX_CUSTOM_USER_RULES,
+  OVERLAY_THEMES,
+  createCustomChatterRule
+} from '../../shared/overlayPresets';
+import { createDefaultElementAnimations } from '../../shared/animationPresets';
 import {
   AnimationDesignConfig,
+  AnimationElementKey,
+  AnimationTrackKey,
   AppSettings,
   BubbleDesignConfig,
   ChannelConfig,
   ChatMessage,
   ChatterRoleKey,
+  CustomChatterRule,
+  ElementAnimationsConfig,
+  ElementTrackConfig,
   HighlightDesignConfig,
   OverlayDesignConfig,
   OverlaySettings,
@@ -24,18 +37,44 @@ import { RoleDesignerPanel } from './overlay/RoleDesignerPanel';
 import { ThemesAndFiltersPanel } from './overlay/ThemesAndFiltersPanel';
 import { TypographyAndEventsPanel } from './overlay/TypographyAndEventsPanel';
 import { VectorDesignerPanel } from './overlay/VectorDesignerPanel';
+import {
+  buildOverlayPresetFile,
+  parseOverlayPresetFile
+} from './overlay/overlayPresetFile';
 
 type DesignerTab = 'themes' | 'bubble' | 'animations' | 'roles' | 'vector' | 'typography' | 'css';
+
+function isLegacyVectorConfigured(vector: VectorLayerConfig): boolean {
+  const strip = (value: VectorLayerConfig) => {
+    const { id: _id, ...rest } = value;
+    return rest;
+  };
+  return (
+    vector.enabled ||
+    JSON.stringify(strip(vector)) !== JSON.stringify(strip(DEFAULT_OVERLAY_DESIGN.vector))
+  );
+}
+
+function makeVectorId(existing: VectorLayerConfig[]): string {
+  let index = existing.length + 1;
+  let id = `ornament-${index}`;
+  const used = new Set(existing.map((vector) => vector.id));
+  while (used.has(id)) {
+    index += 1;
+    id = `ornament-${index}`;
+  }
+  return id;
+}
 
 interface ObsOverlayStudioProps {
   channels: ChannelConfig[];
   settings: AppSettings;
-  onSaveOverlaySettings: (patch: Partial<OverlaySettings>) => Promise<void>;
+  onSaveOverlaySettings: (overlay: OverlaySettings) => Promise<void>;
   onSendTestMessage: (platform: Platform, eventType: ChatMessage['eventType']) => Promise<void>;
   onSendSampleBurst: () => Promise<void>;
 }
 
-export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
+const ObsOverlayStudioInner: React.FC<ObsOverlayStudioProps> = ({
   channels,
   settings,
   onSaveOverlaySettings,
@@ -50,12 +89,16 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
   const [previewBg, setPreviewBg] = useState<'checker' | 'dark' | 'chroma' | 'scene'>('checker');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [activeVectorId, setActiveVectorId] = useState<string>(
+    settings.overlay.design.vector?.id ?? ''
+  );
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const debounceRef = useRef<number | null>(null);
   const draftRef = useRef<OverlaySettings>(settings.overlay);
   const dirtyRef = useRef(false);
   const editVersionRef = useRef(0);
+  const previewTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     draftRef.current = draftOverlay;
@@ -73,9 +116,29 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
       if (debounceRef.current !== null) {
         window.clearTimeout(debounceRef.current);
       }
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+      }
     },
     []
   );
+
+  const vectorList = useMemo(() => {
+    if (draftOverlay.design.vectors.length > 0) return draftOverlay.design.vectors;
+    return isLegacyVectorConfigured(draftOverlay.design.vector)
+      ? [draftOverlay.design.vector]
+      : [];
+  }, [draftOverlay.design.vectors, draftOverlay.design.vector]);
+
+  useEffect(() => {
+    if (vectorList.length === 0) {
+      if (activeVectorId) setActiveVectorId('');
+      return;
+    }
+    if (!vectorList.some((vector) => vector.id === activeVectorId)) {
+      setActiveVectorId(vectorList[0].id);
+    }
+  }, [vectorList, activeVectorId]);
 
   const compiledCss = useMemo(
     () => compileOverlayDesignCss(draftOverlay.design),
@@ -123,22 +186,30 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
     return `${origin}${overlayPath}`;
   }, [overlayPath]);
 
-  function pushLivePreview(nextOverlay: OverlaySettings) {
-    const nextCompiled = compileOverlayDesignCss(nextOverlay.design);
+  function pushLivePreview(nextOverlay: OverlaySettings, compiledCssOverride?: string) {
+    const nextCompiled = compiledCssOverride ?? compileOverlayDesignCss(nextOverlay.design);
     const nextExtra = nextOverlay.customCss?.trim()
       ? `\n\n/* Extra Custom CSS */\n${nextOverlay.customCss.trim()}`
       : '';
     iframeRef.current?.contentWindow?.postMessage(
       {
         type: 'chummy_preview_update',
-        overlay: nextOverlay,
+        overlay: toOverlayWireSettings(nextOverlay),
         compiledCss: `${nextCompiled}${nextExtra}`
       },
       window.location.origin
     );
   }
 
+  function cancelPendingTrackPreview(restoreCurrent: boolean) {
+    if (previewTimerRef.current === null) return;
+    window.clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = null;
+    if (restoreCurrent) pushLivePreview(draftRef.current);
+  }
+
   function commitOverlayChange(nextOverlay: OverlaySettings) {
+    cancelPendingTrackPreview(false);
     draftRef.current = nextOverlay;
     dirtyRef.current = true;
     editVersionRef.current += 1;
@@ -200,10 +271,79 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
     });
   }
 
-  function updateVectorPatch(patch: Partial<VectorLayerConfig>) {
+  function updateVectorPatch(id: string, patch: Partial<VectorLayerConfig>) {
+    const current = draftRef.current;
+    if (current.design.vectors.length === 0) {
+      if (current.design.vector.id === id) {
+        updateDesignPatch({
+          vector: { ...current.design.vector, ...patch }
+        });
+      }
+      return;
+    }
     updateDesignPatch({
-      vector: { ...draftRef.current.design.vector, ...patch }
+      vectors: current.design.vectors.map((vector) =>
+        vector.id === id ? { ...vector, ...patch } : vector
+      )
     });
+  }
+
+  function addVector() {
+    const current = draftRef.current;
+    const base =
+      current.design.vectors.length > 0
+        ? current.design.vectors
+        : isLegacyVectorConfigured(current.design.vector)
+          ? [current.design.vector]
+          : [];
+    if (base.length >= 8) return;
+    const id = makeVectorId(base);
+    const nextVector: VectorLayerConfig = {
+      ...structuredClone(DEFAULT_OVERLAY_DESIGN.vector),
+      id,
+      enabled: true,
+      presetId: 'corner-bracket'
+    };
+    updateDesignPatch({ vectors: [...base, nextVector] });
+    setActiveVectorId(id);
+  }
+
+  function removeVector(id: string) {
+    const current = draftRef.current;
+    const base =
+      current.design.vectors.length > 0
+        ? current.design.vectors
+        : isLegacyVectorConfigured(current.design.vector)
+          ? [current.design.vector]
+          : [];
+    const nextVectors = base.filter((vector) => vector.id !== id);
+    if (nextVectors.length === 0) {
+      updateDesignPatch({
+        vectors: [],
+        vector: structuredClone(DEFAULT_OVERLAY_DESIGN.vector)
+      });
+      setActiveVectorId('');
+      return;
+    }
+    updateDesignPatch({ vectors: nextVectors });
+    if (activeVectorId === id) setActiveVectorId(nextVectors[0].id);
+  }
+
+  function moveVector(id: string, direction: -1 | 1) {
+    const current = draftRef.current;
+    const base =
+      current.design.vectors.length > 0
+        ? current.design.vectors
+        : isLegacyVectorConfigured(current.design.vector)
+          ? [current.design.vector]
+          : [];
+    const index = base.findIndex((vector) => vector.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= base.length) return;
+    const nextVectors = base.slice();
+    const [moved] = nextVectors.splice(index, 1);
+    nextVectors.splice(target, 0, moved);
+    updateDesignPatch({ vectors: nextVectors });
   }
 
   function updateAnimPatch(patch: Partial<AnimationDesignConfig>) {
@@ -246,7 +386,108 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
     });
   }
 
+  function makeUserId(existing: CustomChatterRule[]): string {
+    let index = existing.length + 1;
+    let id = `user-${index}`;
+    const used = new Set(existing.map((rule) => rule.id));
+    while (used.has(id)) {
+      index += 1;
+      id = `user-${index}`;
+    }
+    return id;
+  }
+
+  function updateUserRule(id: string, patch: Partial<CustomChatterRule>) {
+    const current = draftRef.current;
+    updateDesignPatch({
+      userRules: current.design.userRules.map((rule) =>
+        rule.id === id ? { ...rule, ...patch } : rule
+      )
+    });
+  }
+
+  function addUserRule(): string | null {
+    const current = draftRef.current;
+    if (current.design.userRules.length >= MAX_CUSTOM_USER_RULES) return null;
+    const id = makeUserId(current.design.userRules);
+    updateDesignPatch({
+      userRules: [...current.design.userRules, createCustomChatterRule({ id })]
+    });
+    return id;
+  }
+
+  function removeUserRule(id: string) {
+    const current = draftRef.current;
+    updateDesignPatch({
+      userRules: current.design.userRules.filter((rule) => rule.id !== id)
+    });
+  }
+
+  function resetAllUserRules() {
+    updateDesignPatch({ userRules: [] });
+  }
+
+  function estimateTrackPreviewMs(track: ElementTrackConfig): number {
+    const rate = Math.max(0.1, Math.min(4, track.playbackRate || 1));
+    const isVector = track.animation === 'vector-placement';
+    const rawDuration = isVector
+      ? track.vector.durationMs || track.durationMs
+      : track.durationMs;
+    const speed = isVector ? Math.max(0.1, track.vector.speed || 1) : 1;
+    const delay = isVector ? track.vector.delayMs : track.delayMs;
+    const iterations =
+      track.iterationCount === 'infinite'
+        ? 1
+        : Math.max(1, Math.min(4, Number(track.iterationCount) || 1));
+    const total = delay + (rawDuration / rate / speed) * iterations;
+    return Math.max(350, Math.min(6000, Math.ceil(total + 180)));
+  }
+
+  /**
+   * Play a preset on the live preview without committing it to the draft. A
+   * preview click therefore never overwrites the user's saved timing/playback
+   * fields, and any edit or replay cancels it early.
+   */
+  function previewTrack(
+    element: AnimationElementKey,
+    trackKey: AnimationTrackKey,
+    track: ElementTrackConfig
+  ) {
+    cancelPendingTrackPreview(false);
+    const current = draftRef.current;
+    const baseElements = current.design.anim.elements ?? createDefaultElementAnimations();
+    const previewSpec: ElementTrackConfig = {
+      ...track,
+      enabled: true,
+      playState: 'running'
+    };
+    const previewOverlay: OverlaySettings = {
+      ...current,
+      design: {
+        ...current.design,
+        anim: {
+          ...current.design.anim,
+          elements: {
+            ...baseElements,
+            [element]: { ...baseElements[element], [trackKey]: previewSpec }
+          } as ElementAnimationsConfig
+        }
+      }
+    };
+    const waitMs = estimateTrackPreviewMs(previewSpec);
+    pushLivePreview(previewOverlay);
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: trackKey === 'exit' ? 'chummy_trigger_exit' : 'chummy_replay_in' },
+      window.location.origin
+    );
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      pushLivePreview(draftRef.current);
+    }, waitMs);
+  }
+
   function replayInAnimations() {
+    cancelPendingTrackPreview(true);
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'chummy_replay_in' },
       window.location.origin
@@ -254,6 +495,7 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
   }
 
   function triggerExitAnimations() {
+    cancelPendingTrackPreview(true);
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'chummy_trigger_exit' },
       window.location.origin
@@ -269,7 +511,9 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
       ...structuredClone(theme.patch),
       highlight: current.design.highlight,
       roles: current.design.roles,
-      filters: current.design.filters
+      userRules: current.design.userRules,
+      filters: current.design.filters,
+      vectors: current.design.vectors
     };
     commitOverlayChange({
       ...current,
@@ -283,6 +527,44 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
       design: structuredClone(DEFAULT_OVERLAY_DESIGN),
       customCss: ''
     });
+  }
+
+  function exportPreset() {
+    const current = draftRef.current;
+    const file = buildOverlayPresetFile({
+      name: `Chummy overlay ${new Date().toISOString().slice(0, 10)}`,
+      design: current.design,
+      customCss: current.customCss
+    });
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'chummy-overlay-preset.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatusNotice('Preset exported');
+    setTimeout(() => setStatusNotice(null), 2000);
+  }
+
+  async function importPreset(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const preset = parseOverlayPresetFile(await file.text());
+      commitOverlayChange({
+        ...draftRef.current,
+        design: preset.design,
+        customCss: preset.customCss
+      });
+      setActiveVectorId(preset.design.vector?.id ?? '');
+      setStatusNotice(`Imported ${preset.name}`);
+      setTimeout(() => setStatusNotice(null), 2400);
+    } catch (err) {
+      setStatusNotice(err instanceof Error ? `Import failed: ${err.message}` : 'Import failed.');
+    }
   }
 
   async function copyText(text: string, label: string) {
@@ -382,6 +664,18 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             >
               {saving ? 'Applying...' : 'Apply to /overlay'}
             </button>
+            <button type="button" className="btn" onClick={exportPreset}>
+              Export preset
+            </button>
+            <label className="btn" style={{ cursor: 'pointer' }}>
+              Import preset
+              <input
+                type="file"
+                accept="application/json,.json"
+                style={{ display: 'none' }}
+                onChange={(e) => void importPreset(e)}
+              />
+            </label>
             {statusNotice && (
               <span style={{ fontSize: '12px', color: 'var(--live-text)' }}>{statusNotice}</span>
             )}
@@ -420,21 +714,32 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
             onUpdateDesign={updateDesignPatch}
             onReplayIn={replayInAnimations}
             onTriggerExit={triggerExitAnimations}
+            onPreviewTrack={previewTrack}
           />
         )}
 
         {designerTab === 'roles' && (
           <RoleDesignerPanel
             roles={draftOverlay.design.roles}
+            userRules={draftOverlay.design.userRules}
             onUpdateRole={updateRoleRule}
             onResetAllRoles={resetAllRoles}
+            onUpdateUserRule={updateUserRule}
+            onAddUserRule={addUserRule}
+            onRemoveUserRule={removeUserRule}
+            onResetAllUserRules={resetAllUserRules}
           />
         )}
 
         {designerTab === 'vector' && (
           <VectorDesignerPanel
-            vector={draftOverlay.design.vector}
+            vectors={vectorList}
+            activeId={activeVectorId}
             onChange={updateVectorPatch}
+            onAdd={addVector}
+            onRemove={removeVector}
+            onMove={moveVector}
+            onSelect={setActiveVectorId}
           />
         )}
 
@@ -547,3 +852,5 @@ export const ObsOverlayStudio: React.FC<ObsOverlayStudioProps> = ({
     </div>
   );
 };
+
+export const ObsOverlayStudio = React.memo(ObsOverlayStudioInner);

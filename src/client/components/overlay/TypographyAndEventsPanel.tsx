@@ -1,4 +1,5 @@
 import React from 'react';
+import { DesignRangeInput } from './DesignRangeInput';
 import { sanitizePlatformBadgeLogo } from '../../../shared/platformBadges';
 import {
   AvatarDisplayMode,
@@ -132,8 +133,7 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
 
           <label className="range-row">
             <span>Font size: {typography.fontSize}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={11}
               max={34}
               value={typography.fontSize}
@@ -142,8 +142,7 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
           </label>
           <label className="range-row">
             <span>Emote scale: {typography.emoteScale.toFixed(2)}em</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={10}
               max={26}
               value={Math.round(typography.emoteScale * 10)}
@@ -354,8 +353,7 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
           <div className="option-grid" style={{ marginTop: '6px' }}>
             <label className="range-row">
               <span>Avatar size: {overlay.avatarSize}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={14}
                 max={42}
                 value={overlay.avatarSize}
@@ -364,8 +362,7 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
             </label>
             <label className="range-row">
               <span>Avatar radius: {overlay.avatarRadius}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={999}
                 value={Math.min(24, overlay.avatarRadius)}

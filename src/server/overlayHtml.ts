@@ -1,10 +1,13 @@
 import { DEFAULT_ROLE_STYLES } from '../shared/overlayPresets.js';
 import { BADGE_ICON_DATA_URIS } from '../shared/badgeIcons.js';
 import {
+  PLATFORM_BADGE_NAME,
+  PLATFORM_BADGE_TEXT,
   sanitizePlatformBadgeLogo,
   sanitizePlatformBadgeStyle
 } from '../shared/platformBadges.js';
 import { OverlaySettings, PlatformBadgeStyle } from '../shared/types.js';
+import { slimAnimForOverlay } from '../shared/overlayWire.js';
 import { buildFullOverlayCss } from './configStore.js';
 import { sanitizeCustomCss } from './security.js';
 
@@ -51,6 +54,8 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
       youtube: sanitizePlatformBadgeLogo(settings.platformBadgeCustomYouTube),
       twitch: sanitizePlatformBadgeLogo(settings.platformBadgeCustomTwitch)
     },
+    platformBadgeText: PLATFORM_BADGE_TEXT,
+    platformBadgeName: PLATFORM_BADGE_NAME,
     showChannelTag,
     showBadges,
     badgeDisplayMode: settings.badgeDisplayMode ?? 'auto',
@@ -67,6 +72,9 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
     hideCommands: settings.design?.filters?.hideCommands ?? false,
     enableThirdPartyEmotes: settings.design?.filters?.enableThirdPartyEmotes ?? true,
     roles,
+    userRules: settings.design?.userRules ?? [],
+    vectorLayers: settings.design?.vectors ?? [],
+    anim: slimAnimForOverlay(settings.design?.anim),
     hasQueryDirection: Boolean(query.direction),
     hasQueryMax: Boolean(query.maxMessages),
     hasQueryFade: query.fadeSeconds !== undefined,
@@ -286,8 +294,14 @@ html, body {
 }
 
 .chummy-text {
+  display: inline-block;
   color: var(--chummy-text-color);
   vertical-align: middle;
+}
+
+.chummy-text-inner,
+.chummy-author-text {
+  display: inline-block;
 }
 
 .chummy-emote {
@@ -303,10 +317,12 @@ ${compiledAndCustomCss}
 </head>
 <body>
   <div id="chummy-overlay" class="chummy-overlay" data-direction="${direction}" role="log" aria-live="polite"></div>
+  <div id="chummy-overlay-ornaments" class="chummy-overlay-ornaments" aria-hidden="true"></div>
   <script>
   (function () {
     const CONFIG = ${clientConfig};
     const root = document.getElementById('chummy-overlay');
+    const ornamentsRoot = document.getElementById('chummy-overlay-ornaments');
     const channelMap = new Map();
     const messageBuffer = [];
     const messageNodes = new Map();
@@ -336,6 +352,9 @@ ${compiledAndCustomCss}
         botNames: CONFIG.botNames,
         hideCommands: CONFIG.hideCommands,
         enableThirdPartyEmotes: CONFIG.enableThirdPartyEmotes,
+        vectorLayers: (CONFIG.vectorLayers || []).map(function (v) {
+          return [String(v.id || ''), Boolean(v.enabled), String(v.target || 'message')];
+        }),
         roles: Object.keys(CONFIG.roles || {})
           .sort()
           .map(function (key) {
@@ -347,7 +366,19 @@ ${compiledAndCustomCss}
               String(rule.roleTagLabel || ''),
               String(rule.badgeDisplayMode || 'inherit')
             ];
-          })
+          }),
+        userRules: (Array.isArray(CONFIG.userRules) ? CONFIG.userRules : []).map(function (rule) {
+          return [
+            String(rule.id || ''),
+            Boolean(rule.enabled),
+            String(rule.userName || ''),
+            String(rule.platform || 'any'),
+            Boolean(rule.visible),
+            Boolean(rule.showRoleTag),
+            String(rule.roleTagLabel || ''),
+            String(rule.badgeDisplayMode || 'inherit')
+          ];
+        })
       });
     }
 
@@ -387,6 +418,25 @@ ${compiledAndCustomCss}
       };
     }
 
+    function normalizeChatterName(name) {
+      return String(name || '').trim().replace(/^@+/, '').toLowerCase();
+    }
+
+    function findCustomUserRule(msg) {
+      const rules = Array.isArray(CONFIG.userRules) ? CONFIG.userRules : [];
+      if (rules.length === 0) return null;
+      const author = normalizeChatterName(msg.author);
+      const authorId = String(msg.authorId || '').toLowerCase();
+      for (const rule of rules) {
+        if (!rule || rule.enabled === false) continue;
+        if (rule.platform && rule.platform !== 'any' && rule.platform !== msg.platform) continue;
+        const target = normalizeChatterName(rule.userName);
+        if (!target) continue;
+        if (target === author || (authorId && target === authorId)) return rule;
+      }
+      return null;
+    }
+
     function roleKeyForBadge(role) {
       if (role === 'member') return 'subscriber';
       if (role === 'staff' || role === 'other') return 'viewer';
@@ -412,7 +462,9 @@ ${compiledAndCustomCss}
 
       const roleInfo = detectRoleFlags(msg);
       const roleRule = CONFIG.roles && CONFIG.roles[roleInfo.primaryRole];
-      if (roleRule && roleRule.visible === false) {
+      const customRule = findCustomUserRule(msg);
+      const effectiveRule = customRule || roleRule;
+      if (effectiveRule && effectiveRule.visible === false) {
         return false;
       }
 
@@ -445,6 +497,83 @@ ${compiledAndCustomCss}
       }
     }
 
+    function elementExitTracks() {
+      const elements = CONFIG.anim && CONFIG.anim.elements;
+      if (!elements || typeof elements !== 'object') return null;
+      const tracks = [];
+      for (const key of Object.keys(elements)) {
+        const exitTrack = elements[key] && elements[key].exit;
+        if (!exitTrack || exitTrack.enabled === false) continue;
+        if (!exitTrack.animation || exitTrack.animation === 'none') continue;
+        tracks.push(exitTrack);
+      }
+      return tracks;
+    }
+
+    function slimAnimForClient(anim) {
+      if (!anim) return null;
+      const out = {
+        outAnimation: anim.outAnimation || 'fade',
+        outDurationMs: Number(anim.outDurationMs) || 320,
+        outDelayMs: Number(anim.outDelayMs) || 0
+      };
+      if (anim.elements && typeof anim.elements === 'object') {
+        const elements = {};
+        for (const key of Object.keys(anim.elements)) {
+          const exit = anim.elements[key] && anim.elements[key].exit;
+          if (!exit) continue;
+          elements[key] = {
+            exit: {
+              enabled: exit.enabled !== false,
+              animation: String(exit.animation || 'none'),
+              durationMs: Number(exit.durationMs) || 0,
+              delayMs: Number(exit.delayMs) || 0,
+              playbackRate: Number(exit.playbackRate) || 1,
+              vector: {
+                durationMs: Number(exit.vector && exit.vector.durationMs) || 0,
+                delayMs: Number(exit.vector && exit.vector.delayMs) || 0,
+                speed: Number(exit.vector && exit.vector.speed) || 1
+              }
+            }
+          };
+        }
+        out.elements = elements;
+      }
+      return out;
+    }
+
+    function hasAnyExitAnimation() {
+      const tracks = elementExitTracks();
+      if (tracks) return tracks.length > 0;
+      return Boolean(CONFIG.outAnimation && CONFIG.outAnimation !== 'none');
+    }
+
+    function exitWaitMs() {
+      let maxMs = 0;
+      const tracks = elementExitTracks();
+      if (tracks) {
+        for (const track of tracks) {
+          const rate = Math.max(0.1, Number(track.playbackRate) || 1);
+          const isVector = track.animation === 'vector-placement';
+          const speed = isVector ? Math.max(0.1, Number(track.vector && track.vector.speed) || 1) : 1;
+          const delay = Number(isVector ? track.vector && track.vector.delayMs : track.delayMs) || 0;
+          const rawDuration = Number(
+            isVector
+              ? (track.vector && track.vector.durationMs) || track.durationMs
+              : track.durationMs
+          ) || 0;
+          maxMs = Math.max(maxMs, delay + rawDuration / rate / speed);
+        }
+        return Math.round(maxMs);
+      }
+      if (CONFIG.outAnimation && CONFIG.outAnimation !== 'none') {
+        const anim = CONFIG.anim || {};
+        const delay = Number(anim.outDelayMs) || 0;
+        maxMs = Math.max(maxMs, delay + Math.max(80, Number(CONFIG.outDurationMs) || 320));
+      }
+      return Math.round(maxMs);
+    }
+
     function triggerNodeExit(msgId, entry) {
       if (!entry || !entry.node || !entry.node.parentNode) return;
       if (entry.stayTimer) {
@@ -454,7 +583,7 @@ ${compiledAndCustomCss}
       if (entry.exiting) return;
       entry.exiting = true;
 
-      if (!CONFIG.outAnimation || CONFIG.outAnimation === 'none') {
+      if (!hasAnyExitAnimation()) {
         entry.node.remove();
         messageNodes.delete(msgId);
         return;
@@ -462,7 +591,7 @@ ${compiledAndCustomCss}
 
       entry.node.classList.add('is-exiting');
       entry.node.dataset.exiting = 'true';
-      const waitMs = Math.max(80, Number(CONFIG.outDurationMs) || 320);
+      const waitMs = Math.max(80, exitWaitMs());
       entry.exitTimer = setTimeout(function () {
         if (entry.node.parentNode) entry.node.remove();
         messageNodes.delete(msgId);
@@ -527,7 +656,7 @@ ${compiledAndCustomCss}
       const plat = document.createElement('span');
       plat.className = 'chummy-platform-badge';
       plat.dataset.platform = platform;
-      const label = platform === 'youtube' ? 'YouTube' : 'Twitch';
+      const label = (CONFIG.platformBadgeName && CONFIG.platformBadgeName[platform]) || platform;
       const customLogo =
         CONFIG.platformBadgeStyle === 'custom' && CONFIG.platformBadgeCustom
           ? CONFIG.platformBadgeCustom[platform]
@@ -547,9 +676,37 @@ ${compiledAndCustomCss}
         plat.title = label;
         plat.innerHTML = PLATFORM_LOGOS[platform] || PLATFORM_LOGOS.youtube;
       } else {
-        plat.textContent = platform === 'youtube' ? 'YT' : 'TW';
+        plat.textContent =
+          (CONFIG.platformBadgeText && CONFIG.platformBadgeText[platform]) ||
+          String(platform).slice(0, 2).toUpperCase();
       }
       return plat;
+    }
+
+    function createVectorSpan(vector) {
+      const span = document.createElement('span');
+      span.className = 'chummy-vector';
+      span.dataset.vectorId = String(vector.id || '');
+      span.setAttribute('aria-hidden', 'true');
+      return span;
+    }
+
+    function renderOrnaments() {
+      if (!ornamentsRoot) return;
+      ornamentsRoot.innerHTML = '';
+      const layers = Array.isArray(CONFIG.vectorLayers) ? CONFIG.vectorLayers : [];
+      for (const vector of layers) {
+        if (!vector || !vector.enabled || vector.target !== 'overlay') continue;
+        ornamentsRoot.appendChild(createVectorSpan(vector));
+      }
+    }
+
+    function appendMessageVectors(el) {
+      const layers = Array.isArray(CONFIG.vectorLayers) ? CONFIG.vectorLayers : [];
+      for (const vector of layers) {
+        if (!vector || !vector.enabled || vector.target === 'overlay') continue;
+        el.appendChild(createVectorSpan(vector));
+      }
     }
 
     function createMessageNode(msg, staggerIndex) {
@@ -562,6 +719,8 @@ ${compiledAndCustomCss}
       el.dataset.channelId = msg.channelId;
       el.dataset.eventType = msg.eventType || 'chat';
       el.dataset.role = roleInfo.primaryRole;
+      el.dataset.author = normalizeChatterName(msg.author);
+      if (msg.authorId) el.dataset.authorId = String(msg.authorId).toLowerCase();
       el.setAttribute('data-is-broadcaster', String(roleInfo.isBroadcaster));
       el.setAttribute('data-is-mod', String(roleInfo.isMod));
       el.setAttribute('data-is-vip', String(roleInfo.isVip));
@@ -574,10 +733,25 @@ ${compiledAndCustomCss}
         el.style.setProperty('--chummy-highlight-color', msg.highlightColor);
       }
 
+      const fillLayer = document.createElement('span');
+      fillLayer.className = 'chummy-fill-layer';
+      fillLayer.setAttribute('aria-hidden', 'true');
+      el.appendChild(fillLayer);
+
       const bubbleArt = document.createElement('span');
       bubbleArt.className = 'chummy-bubble-art';
       bubbleArt.setAttribute('aria-hidden', 'true');
       el.appendChild(bubbleArt);
+
+      const accentStripe = document.createElement('span');
+      accentStripe.className = 'chummy-accent-stripe';
+      accentStripe.setAttribute('aria-hidden', 'true');
+      el.appendChild(accentStripe);
+
+      const borderRing = document.createElement('span');
+      borderRing.className = 'chummy-border-ring';
+      borderRing.setAttribute('aria-hidden', 'true');
+      el.appendChild(borderRing);
 
       if (msg.eventType && msg.eventType !== 'chat') {
         const fx = document.createElement('span');
@@ -614,10 +788,15 @@ ${compiledAndCustomCss}
       }
 
       const roleRule = CONFIG.roles && CONFIG.roles[roleInfo.primaryRole];
-      if (roleRule && roleRule.showRoleTag) {
+      const customRule = findCustomUserRule(msg);
+      const effectiveRule = customRule || roleRule;
+      if (effectiveRule && effectiveRule.showRoleTag) {
         const rTag = document.createElement('span');
         rTag.className = 'chummy-role-tag';
-        rTag.textContent = roleRule.roleTagLabel || roleInfo.primaryRole.toUpperCase();
+        rTag.textContent =
+          effectiveRule.roleTagLabel ||
+          (roleRule && roleRule.roleTagLabel) ||
+          roleInfo.primaryRole.toUpperCase();
         meta.appendChild(rTag);
       }
 
@@ -633,7 +812,13 @@ ${compiledAndCustomCss}
         for (const b of msg.badges) {
           const roleRule = CONFIG.roles && CONFIG.roles[roleKeyForBadge(b.role)];
           const roleMode = roleRule && roleRule.badgeDisplayMode;
-          const mode = roleMode && roleMode !== 'inherit' ? roleMode : badgeMode;
+          const customMode = customRule && customRule.badgeDisplayMode;
+          const mode =
+            customMode && customMode !== 'inherit'
+              ? customMode
+              : roleMode && roleMode !== 'inherit'
+                ? roleMode
+                : badgeMode;
           const fallbackIcon = CONFIG.badgeIcons && (CONFIG.badgeIcons[b.role] || CONFIG.badgeIcons.other);
           const iconUrl = b.iconUrl || fallbackIcon;
           const useIcon = mode !== 'text' && Boolean(iconUrl);
@@ -662,8 +847,11 @@ ${compiledAndCustomCss}
         msg.platform === 'youtube'
           ? (CONFIG.showAtPrefix ? '@' : '') + rawAuthor.replace(/^@+/, '')
           : rawAuthor;
-      author.textContent =
+      const authorText = document.createElement('span');
+      authorText.className = 'chummy-author-text';
+      authorText.textContent =
         displayAuthor + (CONFIG.showAuthorColon ? ':' : '');
+      author.appendChild(authorText);
       meta.appendChild(author);
 
       if (msg.highlightAmount) {
@@ -677,18 +865,22 @@ ${compiledAndCustomCss}
 
       const textSpan = document.createElement('span');
       textSpan.className = 'chummy-text';
+      const textInner = document.createElement('span');
+      textInner.className = 'chummy-text-inner';
       for (const seg of msg.segments || []) {
         if (seg.type === 'emote' && seg.url && (CONFIG.enableThirdPartyEmotes || isNativeEmoteUrl(seg.url))) {
           const img = document.createElement('img');
           img.className = 'chummy-emote';
           img.src = seg.url;
           img.alt = seg.name;
-          textSpan.appendChild(img);
+          textInner.appendChild(img);
         } else {
-          textSpan.appendChild(document.createTextNode(seg.type === 'emote' ? seg.name : (seg.text || '')));
+          textInner.appendChild(document.createTextNode(seg.type === 'emote' ? seg.name : (seg.text || '')));
         }
       }
+      textSpan.appendChild(textInner);
       el.appendChild(textSpan);
+      appendMessageVectors(el);
 
       return el;
     }
@@ -698,6 +890,7 @@ ${compiledAndCustomCss}
       root.dataset.direction = CONFIG.direction;
       root.innerHTML = '';
       messageNodes.clear();
+      renderOrnaments();
       const filtered = messageBuffer.filter(shouldIncludeMessage).slice(-CONFIG.maxMessages);
       filtered.forEach(function (msg, idx) {
         const node = createMessageNode(msg, idx);
@@ -863,11 +1056,18 @@ ${compiledAndCustomCss}
         }
         if (overlaySettings.design) {
           if (overlaySettings.design.anim) {
-            CONFIG.outAnimation = overlaySettings.design.anim.outAnimation || 'fade';
-            CONFIG.outDurationMs = Number(overlaySettings.design.anim.outDurationMs) || 320;
+            CONFIG.anim = slimAnimForClient(overlaySettings.design.anim);
+            CONFIG.outAnimation = CONFIG.anim.outAnimation || 'fade';
+            CONFIG.outDurationMs = Number(CONFIG.anim.outDurationMs) || 320;
           }
           if (overlaySettings.design.roles) {
             CONFIG.roles = overlaySettings.design.roles;
+          }
+          if (Array.isArray(overlaySettings.design.userRules)) {
+            CONFIG.userRules = overlaySettings.design.userRules;
+          }
+          if (Array.isArray(overlaySettings.design.vectors)) {
+            CONFIG.vectorLayers = overlaySettings.design.vectors;
           }
           if (overlaySettings.design.bubble) {
             CONFIG.showAuthorColon =

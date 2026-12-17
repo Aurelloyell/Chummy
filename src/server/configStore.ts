@@ -4,15 +4,13 @@ import {
   DEFAULT_HUB_THEME,
   DEFAULT_PINNED_CHAT,
   sanitizeHubTheme,
+  sanitizeHubUi,
   sanitizePinnedChat
 } from '../shared/appearancePresets.js';
 import { compileOverlayDesignCss } from '../shared/overlayCssCompiler.js';
-import {
-  DEFAULT_ANIMATION_CONFIG,
-  DEFAULT_HIGHLIGHT_CONFIG,
-  DEFAULT_OVERLAY_DESIGN,
-  DEFAULT_ROLE_STYLES
-} from '../shared/overlayPresets.js';
+import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets.js';
+import { sanitizeOverlayDesign } from '../shared/overlaySanitize.js';
+import { isSupportedPlatform } from '../shared/platforms.js';
 import {
   sanitizePlatformBadgeLogo,
   sanitizePlatformBadgeStyle
@@ -52,76 +50,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
     customCss: DEFAULT_OVERLAY_CSS
   },
   hubTheme: { ...DEFAULT_HUB_THEME },
+  hubUi: 'choom',
   pinnedChat: { ...DEFAULT_PINNED_CHAT }
 };
 
 export function mergeAppSettings(raw?: Partial<AppSettings>): AppSettings {
-  const rawDesign = raw?.overlay?.design;
-  const mergedDesign = {
-    ...DEFAULT_OVERLAY_DESIGN,
-    ...(rawDesign ?? {}),
-    anim: {
-      ...DEFAULT_ANIMATION_CONFIG,
-      ...(rawDesign?.animation ? { inAnimation: rawDesign.animation } : {}),
-      ...(typeof rawDesign?.animationMs === 'number' ? { inDurationMs: rawDesign.animationMs } : {}),
-      ...(rawDesign?.anim ?? {})
-    },
-    highlight: {
-      ...DEFAULT_HIGHLIGHT_CONFIG,
-      ...(rawDesign?.highlight ?? {})
-    },
-    roles: {
-      broadcaster: { ...DEFAULT_ROLE_STYLES.broadcaster, ...(rawDesign?.roles?.broadcaster ?? {}) },
-      moderator: { ...DEFAULT_ROLE_STYLES.moderator, ...(rawDesign?.roles?.moderator ?? {}) },
-      vip: { ...DEFAULT_ROLE_STYLES.vip, ...(rawDesign?.roles?.vip ?? {}) },
-      subscriber: { ...DEFAULT_ROLE_STYLES.subscriber, ...(rawDesign?.roles?.subscriber ?? {}) },
-      viewer: { ...DEFAULT_ROLE_STYLES.viewer, ...(rawDesign?.roles?.viewer ?? {}) }
-    },
-    bubble: {
-      ...DEFAULT_OVERLAY_DESIGN.bubble,
-      ...(rawDesign?.bubble ?? {}),
-      // Older saves only had header pill colors. Keep those values when the
-      // newer username pill fields are missing.
-      metaBubbleBgColor:
-        rawDesign?.bubble?.metaBubbleBgColor ??
-        rawDesign?.bubble?.headerBgColor ??
-        DEFAULT_OVERLAY_DESIGN.bubble.metaBubbleBgColor,
-      metaBubbleBgOpacity:
-        rawDesign?.bubble?.metaBubbleBgOpacity ??
-        rawDesign?.bubble?.headerBgOpacity ??
-        DEFAULT_OVERLAY_DESIGN.bubble.metaBubbleBgOpacity,
-      metaBubbleRadius:
-        rawDesign?.bubble?.metaBubbleRadius ??
-        rawDesign?.bubble?.headerRadius ??
-        DEFAULT_OVERLAY_DESIGN.bubble.metaBubbleRadius,
-      metaBubbleRotation:
-        typeof rawDesign?.bubble?.metaBubbleRotation === 'number' &&
-        Number.isFinite(rawDesign.bubble.metaBubbleRotation)
-          ? Math.max(-180, Math.min(180, rawDesign.bubble.metaBubbleRotation))
-          : DEFAULT_OVERLAY_DESIGN.bubble.metaBubbleRotation,
-      metaShowColon: rawDesign?.bubble?.metaShowColon !== false,
-      metaShowAtPrefix: rawDesign?.bubble?.metaShowAtPrefix !== false
-    },
-    typography: {
-      ...DEFAULT_OVERLAY_DESIGN.typography,
-      ...(rawDesign?.typography ?? {})
-    },
-    vector: {
-      ...DEFAULT_OVERLAY_DESIGN.vector,
-      ...(rawDesign?.vector ?? {})
-    },
-    filters: {
-      ...DEFAULT_OVERLAY_DESIGN.filters,
-      ...(rawDesign?.filters ?? {})
-    }
-  };
+  const mergedDesign = sanitizeOverlayDesign(raw?.overlay?.design);
+
+  const rawOverlay = { ...(raw?.overlay ?? {}) } as Record<string, unknown>;
+  delete rawOverlay.platformBadgeCustomKick;
+  delete rawOverlay.platformBadgeCustomTiktok;
 
   return {
     ...DEFAULT_SETTINGS,
     ...(raw ?? {}),
     overlay: {
       ...DEFAULT_SETTINGS.overlay,
-      ...(raw?.overlay ?? {}),
+      ...(rawOverlay as Partial<AppSettings['overlay']>),
       platformBadgeStyle: sanitizePlatformBadgeStyle(raw?.overlay?.platformBadgeStyle),
       platformBadgeCustomYouTube: sanitizePlatformBadgeLogo(
         raw?.overlay?.platformBadgeCustomYouTube
@@ -132,6 +77,7 @@ export function mergeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       design: mergedDesign
     },
     hubTheme: sanitizeHubTheme(raw?.hubTheme),
+    hubUi: sanitizeHubUi(raw?.hubUi),
     pinnedChat: sanitizePinnedChat(raw?.pinnedChat)
   };
 }
@@ -156,22 +102,25 @@ export class ConfigStore {
       const settings = mergeAppSettings(parsed.settings);
 
       const channels: ChannelConfig[] = Array.isArray(parsed.channels)
-        ? parsed.channels.map((ch) => ({
-            ...ch,
-            pinnedVideoId: ch.pinnedVideoId ?? null,
-            connectWhenOffline: ch.connectWhenOffline ?? ch.platform === 'twitch',
-            liveState: {
-              status: 'unknown',
-              isLive: false,
-              activeStreams: [],
-              videoId: null,
-              streamTitle: null,
-              viewerCount: null,
-              lastCheckedAt: null,
-              lastError: null,
-              chatConnected: false
-            }
-          }))
+        ? parsed.channels
+            .filter((ch) => isSupportedPlatform(ch.platform))
+            .map((ch) => ({
+              ...ch,
+              pinnedVideoId: ch.pinnedVideoId ?? null,
+              connectWhenOffline:
+                ch.connectWhenOffline ?? ch.platform === 'twitch',
+              liveState: {
+                status: 'unknown',
+                isLive: false,
+                activeStreams: [],
+                videoId: null,
+                streamTitle: null,
+                viewerCount: null,
+                lastCheckedAt: null,
+                lastError: null,
+                chatConnected: false
+              }
+            }))
         : [];
 
       return { channels, settings };

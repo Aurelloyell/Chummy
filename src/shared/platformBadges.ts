@@ -10,6 +10,18 @@ export const PLATFORM_BADGE_NAME: Record<Platform, string> = {
   twitch: 'Twitch'
 };
 
+/** Brand colors shared by the hub pill and the OBS overlay badge. */
+export const PLATFORM_BADGE_COLOR: Record<Platform, string> = {
+  youtube: '#dc2626',
+  twitch: '#7c3aed'
+};
+
+/** Light badge backgrounds need dark ink to stay readable. */
+export const PLATFORM_BADGE_INK: Record<Platform, string> = {
+  youtube: '#ffffff',
+  twitch: '#ffffff'
+};
+
 /** Single-path vectors used by both the React hub and the OBS overlay. */
 export const PLATFORM_LOGO_PATHS: Record<Platform, string> = {
   youtube:
@@ -47,10 +59,22 @@ export function sanitizePlatformBadgeStyle(raw: unknown): PlatformBadgeStyle {
 export function customPlatformBadgeLogo(
   platform: Platform,
   style: PlatformBadgeStyle,
-  youtubeLogo: string,
-  twitchLogo: string
+  logos: Partial<Record<Platform, string>>
 ): string | null {
   if (style !== 'custom') return null;
-  const raw = platform === 'youtube' ? youtubeLogo : twitchLogo;
-  return sanitizePlatformBadgeLogo(raw) || null;
+  return sanitizePlatformBadgeLogo(logos[platform]) || null;
+}
+
+/**
+ * Collect the per-platform custom logo fields off the overlay settings so the
+ * hub chip, the pinned window, and the OBS overlay all read the same source.
+ */
+export function platformBadgeLogosFromSettings(overlay: {
+  platformBadgeCustomYouTube?: string;
+  platformBadgeCustomTwitch?: string;
+}): Partial<Record<Platform, string>> {
+  return {
+    youtube: overlay.platformBadgeCustomYouTube ?? '',
+    twitch: overlay.platformBadgeCustomTwitch ?? ''
+  };
 }

@@ -4,6 +4,7 @@ import {
   DEFAULT_PINNED_CHAT,
   HUB_THEME_PRESETS,
   sanitizeHubTheme,
+  sanitizeHubUi,
   sanitizePinnedChat
 } from '../../shared/appearancePresets';
 import {
@@ -16,8 +17,10 @@ import {
   AppSettings,
   HubThemeConfig,
   HubThemePreset,
+  HubUiMode,
   PinnedChatSettings
 } from '../../shared/types';
+import { DesignRangeInput } from './overlay/DesignRangeInput';
 
 interface SettingsModalProps {
   open: boolean;
@@ -69,7 +72,7 @@ const ColorField: React.FC<{
   </label>
 );
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
+const SettingsModalInner: React.FC<SettingsModalProps> = ({
   open,
   settings,
   onClose,
@@ -82,6 +85,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoDeselectOnOffline, setAutoDeselectOnOffline] = useState(settings.autoDeselectOnOffline);
   const [maxBufferMessages, setMaxBufferMessages] = useState(settings.maxBufferMessages);
   const [hubTheme, setHubTheme] = useState<HubThemeConfig>(() => sanitizeHubTheme(settings.hubTheme));
+  const [hubUi, setHubUi] = useState<HubUiMode>(() => sanitizeHubUi(settings.hubUi));
   const [pinnedChat, setPinnedChat] = useState<PinnedChatSettings>(() =>
     sanitizePinnedChat(settings.pinnedChat)
   );
@@ -96,6 +100,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setAutoDeselectOnOffline(settings.autoDeselectOnOffline);
     setMaxBufferMessages(settings.maxBufferMessages);
     setHubTheme(sanitizeHubTheme(settings.hubTheme));
+    setHubUi(sanitizeHubUi(settings.hubUi));
     setPinnedChat(sanitizePinnedChat(settings.pinnedChat));
     setRecording(false);
   }, [open, settings]);
@@ -157,6 +162,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         autoDeselectOnOffline,
         maxBufferMessages,
         hubTheme: sanitizeHubTheme(hubTheme),
+        hubUi: sanitizeHubUi(hubUi),
         pinnedChat: sanitizePinnedChat({
           ...pinnedChat,
           shortcut: normalizeShortcut(pinnedChat.shortcut)
@@ -284,6 +290,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => setMaxBufferMessages(Number(e.target.value) || 300)}
               />
             </label>
+          </div>
+        )}
+
+        {tab === 'appearance' && (
+          <div className="settings-section">
+            <div>
+              <h3 className="settings-section-title">Interface style</h3>
+              <p className="setting-desc">
+                Choom is the polished streaming workspace with layered surfaces and calmer
+                spacing. Chum keeps the original compact layout.
+              </p>
+            </div>
+            <div className="hub-ui-choice" role="radiogroup" aria-label="Hub interface style">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={hubUi === 'choom'}
+                className={`hub-ui-option ${hubUi === 'choom' ? 'is-active' : ''}`}
+                onClick={() => setHubUi('choom')}
+              >
+                <span className="hub-ui-preview hub-ui-preview-choom" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="hub-ui-copy">
+                  <strong>Choom</strong>
+                  <span>Polished workspace — recommended</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={hubUi === 'chum'}
+                className={`hub-ui-option ${hubUi === 'chum' ? 'is-active' : ''}`}
+                onClick={() => setHubUi('chum')}
+              >
+                <span className="hub-ui-preview hub-ui-preview-chum" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="hub-ui-copy">
+                  <strong>Chum</strong>
+                  <span>Legacy compact layout</span>
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -434,7 +488,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="input"
                   type="number"
                   min={240}
-                  max={4320}
+                  max={10000}
                   value={pinnedChat.height}
                   onChange={(e) => updatePinned('height', Number(e.target.value) || 520)}
                 />
@@ -477,11 +531,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <label className="range-row">
               <span>Window background opacity: {Math.round(pinnedChat.backgroundOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(pinnedChat.backgroundOpacity * 100)}
+                aria-label="Window background opacity"
                 onChange={(e) =>
                   updatePinned('backgroundOpacity', Number(e.target.value) / 100)
                 }
@@ -490,11 +544,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <label className="range-row">
               <span>Chat area opacity: {Math.round(pinnedChat.chatOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(pinnedChat.chatOpacity * 100)}
+                aria-label="Chat area opacity"
                 onChange={(e) => updatePinned('chatOpacity', Number(e.target.value) / 100)}
               />
             </label>
@@ -529,3 +583,5 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
+
+export const SettingsModal = React.memo(SettingsModalInner);

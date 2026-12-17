@@ -58,7 +58,7 @@ export const CssExportPanel: React.FC<CssExportPanelProps> = ({
         <ul className="selector-cheatsheet">
           <li>.chummy-overlay, .chummy-message, .chummy-meta, .chummy-author, .chummy-text</li>
           <li>.chummy-message::before (speech tail), .chummy-message::after (vector ornament)</li>
-          <li>.chummy-message[data-platform=&quot;youtube&quot;] / [data-platform=&quot;twitch&quot;]</li>
+          <li>.chummy-message[data-platform=&quot;youtube&quot;] / [&quot;twitch&quot;]</li>
           <li>.chummy-message[data-event-type=&quot;superchat&quot;] / [data-channel=&quot;...&quot;]</li>
         </ul>
       </div>

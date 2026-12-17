@@ -11,8 +11,7 @@ import { Platform, PlatformBadgeStyle } from '../../shared/types';
 interface PlatformBadgeProps {
   platform: Platform;
   style?: PlatformBadgeStyle;
-  customYouTube?: string;
-  customTwitch?: string;
+  customLogos?: Partial<Record<Platform, string>>;
   className: string;
 }
 
@@ -24,8 +23,7 @@ interface PlatformBadgeProps {
 export const PlatformBadge: React.FC<PlatformBadgeProps> = ({
   platform,
   style,
-  customYouTube,
-  customTwitch,
+  customLogos,
   className
 }) => {
   const resolvedStyle = sanitizePlatformBadgeStyle(style);
@@ -33,8 +31,7 @@ export const PlatformBadge: React.FC<PlatformBadgeProps> = ({
   const customLogo = customPlatformBadgeLogo(
     platform,
     resolvedStyle,
-    customYouTube ?? '',
-    customTwitch ?? ''
+    customLogos ?? {}
   );
 
   if (customLogo) {

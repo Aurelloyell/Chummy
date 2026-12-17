@@ -3,13 +3,18 @@ import { displayAuthorName } from '../../shared/authorFormat';
 import { badgeRoleKey, resolveBadgeIcon } from '../../shared/badgeIcons';
 import { formatShortcut } from '../../shared/shortcuts';
 import {
+  AvatarDisplayMode,
+  BadgeDisplayMode,
   ChannelConfig,
   ChatMessage,
   OverlaySettings,
-  Platform
+  Platform,
+  PlatformBadgeStyle,
+  RoleStylesConfig
 } from '../../shared/types';
 import { ChatAvatar } from './ChatAvatar';
 import { PlatformBadge } from './PlatformBadge';
+import { platformBadgeLogosFromSettings, PLATFORM_BADGE_TEXT } from '../../shared/platformBadges';
 
 interface CombinedChatFeedProps {
   channels: ChannelConfig[];
@@ -25,11 +30,117 @@ interface CombinedChatFeedProps {
   onSendTestMessage: (platform: Platform, eventType: ChatMessage['eventType']) => Promise<void>;
 }
 
+/**
+ * Rendering cap for the hub feed. The message buffer can hold up to 1000
+ * messages, but keeping 1000 live rows and badge images in the DOM is what
+ * made the dashboard slow; older messages stay buffered and searchable.
+ */
+export const MAX_RENDERED_CHAT_ROWS = 150;
+
+const TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit'
+});
+
 function badgeLabel(label: string, role: string): string {
   if (role === 'broadcaster') return 'HOST';
   if (role === 'moderator') return 'MOD';
   return label || 'Badge';
 }
+
+interface ChatRowProps {
+  msg: ChatMessage;
+  badgeMode: BadgeDisplayMode;
+  roleRules: RoleStylesConfig | undefined;
+  showAuthorColon: boolean;
+  showAtPrefix: boolean;
+  avatarDisplayMode: AvatarDisplayMode;
+  platformBadgeStyle: PlatformBadgeStyle;
+  customLogos: Partial<Record<Platform, string>>;
+}
+
+const ChatRow = React.memo<ChatRowProps>(function ChatRow({
+  msg,
+  badgeMode,
+  roleRules,
+  showAuthorColon,
+  showAtPrefix,
+  avatarDisplayMode,
+  platformBadgeStyle,
+  customLogos
+}) {
+  return (
+    <div
+      className={`chat-row ${msg.eventType !== 'chat' ? `is-highlight is-${msg.eventType}` : ''}`}
+      data-event={msg.eventType}
+      style={
+        {
+          '--row-accent': msg.highlightColor || msg.channelColor
+        } as React.CSSProperties
+      }
+    >
+      <ChatAvatar message={msg} displayMode={avatarDisplayMode} />
+      <div className="chat-row-body">
+        <div className="chat-row-meta">
+          <span className="chat-time">{TIME_FORMATTER.format(msg.timestamp)}</span>
+          <PlatformBadge
+            platform={msg.platform}
+            style={platformBadgeStyle}
+            customLogos={customLogos}
+            className={`platform-pill ${msg.platform}`}
+          />
+          <span className="chat-channel-tag">{msg.channelLabel}</span>
+          {msg.badges.map((b, idx) => {
+            const roleRule = roleRules ? roleRules[badgeRoleKey(b.role)] : undefined;
+            const roleMode = roleRule?.badgeDisplayMode;
+            const mode = roleMode && roleMode !== 'inherit' ? roleMode : badgeMode;
+            const label = badgeLabel(b.label, b.role);
+
+            if (mode !== 'text') {
+              return (
+                <img
+                  key={`${msg.id}-b-${idx}`}
+                  className="chat-badge-icon"
+                  src={resolveBadgeIcon(b)}
+                  alt={label}
+                  title={label}
+                  loading="lazy"
+                />
+              );
+            }
+
+            return (
+              <span key={`${msg.id}-b-${idx}`} className="chat-badge-chip">
+                {label}
+              </span>
+            );
+          })}
+          <span className="chat-author" style={{ color: msg.authorColor }}>
+            {displayAuthorName(msg.author, msg.platform, showAtPrefix)}
+            {showAuthorColon ? ':' : ''}
+          </span>
+          {msg.highlightAmount && (
+            <span className="chat-highlight-pill">{msg.highlightAmount}</span>
+          )}
+        </div>
+        <div className="chat-row-text">
+          {msg.segments.map((seg, idx) =>
+            seg.type === 'emote' ? (
+              <img
+                key={`${msg.id}-s-${idx}`}
+                className="chat-emote"
+                src={seg.url}
+                alt={seg.name}
+              />
+            ) : (
+              <React.Fragment key={`${msg.id}-s-${idx}`}>{seg.text}</React.Fragment>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
   channels,
@@ -54,6 +165,10 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
   const roleRules = overlay.design?.roles;
   const showAuthorColon = overlay.design?.bubble?.metaShowColon !== false;
   const showAtPrefix = overlay.design?.bubble?.metaShowAtPrefix !== false;
+  const customLogos = useMemo(
+    () => platformBadgeLogosFromSettings(overlay),
+    [overlay.platformBadgeCustomYouTube, overlay.platformBadgeCustomTwitch]
+  );
 
   const selectedChannelIds = useMemo(
     () => new Set(channels.filter((c) => c.enabled && c.selected).map((c) => c.id)),
@@ -91,11 +206,19 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
     });
   }, [messages, channelFilter, platformFilter, search, enabledChannelIds, selectedChannelIds]);
 
+  const renderedMessages = useMemo(
+    () =>
+      filteredMessages.length > MAX_RENDERED_CHAT_ROWS
+        ? filteredMessages.slice(-MAX_RENDERED_CHAT_ROWS)
+        : filteredMessages,
+    [filteredMessages]
+  );
+
   useEffect(() => {
     if (autoScroll && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
     }
-  }, [filteredMessages, autoScroll]);
+  }, [renderedMessages, autoScroll]);
 
   return (
     <div className="stage-body">
@@ -113,7 +236,7 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
               .filter((c) => c.enabled)
               .map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.platform === 'youtube' ? 'YT' : 'TW'}: {c.displayName}
+                  {PLATFORM_BADGE_TEXT[c.platform]}: {c.displayName}
                 </option>
               ))}
           </select>
@@ -222,84 +345,27 @@ export const CombinedChatFeed: React.FC<CombinedChatFeedProps> = ({
             </div>
           </div>
         ) : (
-          filteredMessages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`chat-row ${msg.eventType !== 'chat' ? `is-highlight is-${msg.eventType}` : ''}`}
-              data-event={msg.eventType}
-              style={
-                {
-                  '--row-accent': msg.highlightColor || msg.channelColor
-                } as React.CSSProperties
-              }
-            >
-              <ChatAvatar message={msg} displayMode={overlay.avatarDisplayMode} />
-              <div className="chat-row-body">
-                <div className="chat-row-meta">
-                  <span className="chat-time">
-                    {new Date(msg.timestamp).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </span>
-                  <PlatformBadge
-                    platform={msg.platform}
-                    style={overlay.platformBadgeStyle}
-                    customYouTube={overlay.platformBadgeCustomYouTube}
-                    customTwitch={overlay.platformBadgeCustomTwitch}
-                    className={`platform-pill ${msg.platform}`}
-                  />
-                  <span className="chat-channel-tag">{msg.channelLabel}</span>
-                  {msg.badges.map((b, idx) => {
-                    const roleRule = roleRules ? roleRules[badgeRoleKey(b.role)] : undefined;
-                    const roleMode = roleRule?.badgeDisplayMode;
-                    const mode = roleMode && roleMode !== 'inherit' ? roleMode : badgeMode;
-                    const label = badgeLabel(b.label, b.role);
-
-                    if (mode !== 'text') {
-                      return (
-                        <img
-                          key={`${msg.id}-b-${idx}`}
-                          className="chat-badge-icon"
-                          src={resolveBadgeIcon(b)}
-                          alt={label}
-                          title={label}
-                          loading="lazy"
-                        />
-                      );
-                    }
-
-                    return (
-                      <span key={`${msg.id}-b-${idx}`} className="chat-badge-chip">
-                        {label}
-                      </span>
-                    );
-                  })}
-                  <span className="chat-author" style={{ color: msg.authorColor }}>
-                    {displayAuthorName(msg.author, msg.platform, showAtPrefix)}
-                    {showAuthorColon ? ':' : ''}
-                  </span>
-                  {msg.highlightAmount && (
-                    <span className="chat-highlight-pill">{msg.highlightAmount}</span>
-                  )}
-                </div>
-                <div className="chat-row-text">
-                  {msg.segments.map((seg, idx) =>
-                    seg.type === 'emote' ? (
-                      <img
-                        key={`${msg.id}-s-${idx}`}
-                        className="chat-emote"
-                        src={seg.url}
-                        alt={seg.name}
-                      />
-                    ) : (
-                      <React.Fragment key={`${msg.id}-s-${idx}`}>{seg.text}</React.Fragment>
-                    )
-                  )}
-                </div>
+          <>
+            {filteredMessages.length > renderedMessages.length && (
+              <div className="chat-history-note" role="note">
+                Showing the latest {renderedMessages.length} of {filteredMessages.length} messages.
+                Older messages stay buffered and searchable.
               </div>
-            </div>
-          ))
+            )}
+            {renderedMessages.map((msg) => (
+              <ChatRow
+                key={msg.id}
+                msg={msg}
+                badgeMode={badgeMode}
+                roleRules={roleRules}
+                showAuthorColon={showAuthorColon}
+                showAtPrefix={showAtPrefix}
+                avatarDisplayMode={overlay.avatarDisplayMode}
+                platformBadgeStyle={overlay.platformBadgeStyle}
+                customLogos={customLogos}
+              />
+            ))}
+          </>
         )}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import {
   HubThemeConfig,
   HubThemePreset,
+  HubUiMode,
   PinnedChatSettings
 } from './types.js';
 
@@ -78,6 +79,11 @@ export const HUB_THEME_PRESETS: Record<Exclude<HubThemePreset, 'custom'>, HubThe
 };
 
 export const DEFAULT_HUB_THEME: HubThemeConfig = { ...HUB_THEME_PRESETS.dark };
+export const DEFAULT_HUB_UI: HubUiMode = 'choom';
+
+export function sanitizeHubUi(value: unknown): HubUiMode {
+  return value === 'chum' ? 'chum' : DEFAULT_HUB_UI;
+}
 
 export const DEFAULT_PINNED_CHAT: PinnedChatSettings = {
   backgroundColor: '#0b0f14',
@@ -163,7 +169,7 @@ export function sanitizePinnedChat(raw?: Partial<PinnedChatSettings>): PinnedCha
         ? clamp(Math.round(raw.fontSize), 10, 28)
         : fallback.fontSize,
     width: dimension(raw?.width, fallback.width, 1600),
-    height: dimension(raw?.height, fallback.height, 4320),
+    height: dimension(raw?.height, fallback.height, 10000),
     shortcut:
       typeof raw?.shortcut === 'string' && raw.shortcut.trim()
         ? raw.shortcut.trim().slice(0, 48)
@@ -193,10 +199,11 @@ export function hexToRgba(hex: string, alpha: number): string {
  * layers against this wash instead of the desktop.
  */
 export function pinnedChatBackdrop(settings: PinnedChatSettings): string {
-  const glow = hexToRgba(settings.accentColor, settings.seamless ? 0.16 : 0.22);
-  const top = hexToRgba(settings.chatColor, 1);
-  const bottom = hexToRgba(settings.backgroundColor, 1);
-  return `radial-gradient(120% 82% at 50% -12%, ${glow}, transparent 62%), linear-gradient(165deg, ${top} 0%, ${bottom} 100%)`;
+  // Keep the window backdrop near-neutral so the two opacity sliders have a
+  // visible effect. The selected colors are painted by the chat layers above
+  // this wash, not baked into the wash itself.
+  const glow = hexToRgba(settings.accentColor, settings.seamless ? 0.12 : 0.18);
+  return `radial-gradient(120% 82% at 50% -12%, ${glow}, transparent 62%), linear-gradient(165deg, #1a212b 0%, #0b0f15 100%)`;
 }
 
 export function hubThemeCssVariables(theme: HubThemeConfig): Record<string, string> {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DesignRangeInput } from './DesignRangeInput';
 import { sanitizeSvgMarkup } from '../../../shared/svgSanitizer';
 import {
   BubbleDesignConfig,
@@ -141,8 +142,7 @@ const BubbleSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Opacity: {Math.round(bubble.customSvgOpacity * 100)}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={100}
               value={Math.round(bubble.customSvgOpacity * 100)}
@@ -151,8 +151,7 @@ const BubbleSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Scale: {bubble.customSvgScale}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={25}
               max={200}
               value={bubble.customSvgScale}
@@ -161,8 +160,7 @@ const BubbleSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Rotation: {bubble.customSvgRotation}deg</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={-180}
               max={180}
               value={bubble.customSvgRotation}
@@ -171,8 +169,7 @@ const BubbleSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Offset X: {bubble.customSvgOffsetX}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={-60}
               max={60}
               value={bubble.customSvgOffsetX}
@@ -181,8 +178,7 @@ const BubbleSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Offset Y: {bubble.customSvgOffsetY}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={-60}
               max={60}
               value={bubble.customSvgOffsetY}
@@ -268,8 +264,7 @@ const MetaSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Opacity: {Math.round(bubble.metaSvgOpacity * 100)}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={100}
               value={Math.round(bubble.metaSvgOpacity * 100)}
@@ -278,8 +273,7 @@ const MetaSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Scale: {bubble.metaSvgScale}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={25}
               max={200}
               value={bubble.metaSvgScale}
@@ -288,8 +282,7 @@ const MetaSvgEditor: React.FC<{
           </label>
           <label className="range-row">
             <span>Rotation: {bubble.metaSvgRotation}deg</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={-180}
               max={180}
               value={bubble.metaSvgRotation}
@@ -319,6 +312,17 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
       radiusTopRight: val,
       radiusBottomRight: val,
       radiusBottomLeft: val
+    });
+  };
+
+  const setAllMetaRadii = (val: number) => {
+    const radius = Math.max(0, Math.min(999, val));
+    onChange({
+      metaBubbleRadius: radius,
+      metaBubbleRadiusTopLeft: radius,
+      metaBubbleRadiusTopRight: radius,
+      metaBubbleRadiusBottomRight: radius,
+      metaBubbleRadiusBottomLeft: radius
     });
   };
 
@@ -411,8 +415,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               Tail size: {bubble.tailSize}px{' '}
               <Hint text="Controls how far the speech pointer sticks out from the bubble." />
             </span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={6}
               max={24}
               value={bubble.tailSize}
@@ -454,8 +457,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
         <div className="option-grid">
           <label className="range-row">
             <span>Top-Left: {bubble.radiusTopLeft}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={32}
               value={bubble.radiusTopLeft}
@@ -464,8 +466,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           </label>
           <label className="range-row">
             <span>Top-Right: {bubble.radiusTopRight}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={32}
               value={bubble.radiusTopRight}
@@ -474,8 +475,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           </label>
           <label className="range-row">
             <span>Bottom-Left: {bubble.radiusBottomLeft}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={32}
               value={bubble.radiusBottomLeft}
@@ -484,8 +484,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           </label>
           <label className="range-row">
             <span>Bottom-Right: {bubble.radiusBottomRight}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={32}
               value={bubble.radiusBottomRight}
@@ -504,31 +503,43 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           <label>
             <span className="setting-desc">
               Fill type{' '}
-              <Hint text="Solid uses one color. Two-color gradient blends from the primary fill to the end color." />
+              <Hint text="Solid uses one color. Gradient blends through up to three colors. Rainbow loops the full spectrum with an optional speed control." />
             </span>
             <select
               className="select"
               style={{ width: '100%', marginTop: '4px' }}
               value={bubble.fillMode}
               onChange={(e) =>
-                onChange({ fillMode: e.target.value as 'solid' | 'gradient' })
+                onChange({ fillMode: e.target.value as BubbleDesignConfig['fillMode'] })
               }
             >
               <option value="solid">Solid Color</option>
-              <option value="gradient">Two-Color Gradient</option>
+              <option value="gradient">Multi-Stop Gradient</option>
+              <option value="rainbow">Animated Rainbow</option>
             </select>
           </label>
-          <label>
-            <span className="setting-desc">Primary fill</span>
-            <input
-              type="color"
-              className="color-input"
-              value={bubble.bgColor}
-              onChange={(e) => onChange({ bgColor: e.target.value })}
-            />
-          </label>
+          {bubble.fillMode !== 'rainbow' && (
+            <label>
+              <span className="setting-desc">Primary fill</span>
+              <input
+                type="color"
+                className="color-input"
+                value={bubble.bgColor}
+                onChange={(e) => onChange({ bgColor: e.target.value })}
+              />
+            </label>
+          )}
           {bubble.fillMode === 'gradient' && (
             <>
+              <label>
+                <span className="setting-desc">Gradient middle color</span>
+                <input
+                  type="color"
+                  className="color-input"
+                  value={bubble.gradientColorMid}
+                  onChange={(e) => onChange({ gradientColorMid: e.target.value })}
+                />
+              </label>
               <label>
                 <span className="setting-desc">Gradient end color</span>
                 <input
@@ -538,22 +549,42 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
                   onChange={(e) => onChange({ gradientColorEnd: e.target.value })}
                 />
               </label>
+            </>
+          )}
+          {bubble.fillMode !== 'solid' && (
+            <>
               <label className="range-row">
                 <span>Gradient angle: {bubble.gradientAngle}deg</span>
-                <input
-                  type="range"
+                <DesignRangeInput
                   min={0}
                   max={360}
                   value={bubble.gradientAngle}
                   onChange={(e) => onChange({ gradientAngle: Number(e.target.value) })}
                 />
               </label>
+              <label className="range-row">
+                <span>Fill loop speed: {bubble.fillAnimationSpeed}s</span>
+                <DesignRangeInput
+                  min={1}
+                  max={20}
+                  step={0.5}
+                  value={bubble.fillAnimationSpeed}
+                  onChange={(e) => onChange({ fillAnimationSpeed: Number(e.target.value) })}
+                />
+              </label>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={bubble.fillAnimated}
+                  onChange={(e) => onChange({ fillAnimated: e.target.checked })}
+                />
+                <span>Loop fill color animation</span>
+              </label>
             </>
           )}
           <label className="range-row">
             <span>Background opacity: {Math.round(bubble.bgOpacity * 100)}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={100}
               value={Math.round(bubble.bgOpacity * 100)}
@@ -565,8 +596,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               Backdrop blur: {bubble.backdropBlur}px{' '}
               <Hint text="Blurs whatever is behind the bubble, which gives a frosted glass look over gameplay." />
             </span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={20}
               value={bubble.backdropBlur}
@@ -578,8 +608,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               Max width: {bubble.maxWidthPct}%{' '}
               <Hint text="Caps how wide a message can grow, even when Bubble width is set to Full." />
             </span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={20}
               max={100}
               value={bubble.maxWidthPct}
@@ -604,42 +633,106 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               <option value="double">Double</option>
             </select>
           </label>
+          <label>
+            <span className="setting-desc">
+              Border paint{' '}
+              <Hint text="Solid uses one color. Gradient blends three colors. Rainbow loops the spectrum around the bubble. Dashed and double border styles are strongest with solid paint." />
+            </span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={bubble.borderMode}
+              onChange={(e) =>
+                onChange({ borderMode: e.target.value as BubbleDesignConfig['borderMode'] })
+              }
+            >
+              <option value="solid">Solid color</option>
+              <option value="gradient">Multi-color gradient</option>
+              <option value="rainbow">Animated rainbow</option>
+            </select>
+          </label>
           <label className="range-row">
             <span>Border width: {bubble.borderWidth}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
-              max={6}
+              max={12}
               value={bubble.borderWidth}
               onChange={(e) => onChange({ borderWidth: Number(e.target.value) })}
             />
           </label>
-          <label>
-            <span className="setting-desc">Border color</span>
-            <input
-              type="color"
-              className="color-input"
-              value={bubble.borderColor}
-              onChange={(e) => onChange({ borderColor: e.target.value })}
-            />
-          </label>
+          {bubble.borderMode !== 'rainbow' && (
+            <label>
+              <span className="setting-desc">Border color</span>
+              <input
+                type="color"
+                className="color-input"
+                value={bubble.borderColor}
+                onChange={(e) => onChange({ borderColor: e.target.value })}
+              />
+            </label>
+          )}
+          {bubble.borderMode === 'gradient' && (
+            <>
+              <label>
+                <span className="setting-desc">Border color 2</span>
+                <input
+                  type="color"
+                  className="color-input"
+                  value={bubble.borderColor2}
+                  onChange={(e) => onChange({ borderColor2: e.target.value })}
+                />
+              </label>
+              <label>
+                <span className="setting-desc">Border color 3</span>
+                <input
+                  type="color"
+                  className="color-input"
+                  value={bubble.borderColor3}
+                  onChange={(e) => onChange({ borderColor3: e.target.value })}
+                />
+              </label>
+            </>
+          )}
           <label className="range-row">
             <span>Border opacity: {Math.round(bubble.borderOpacity * 100)}%</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={100}
               value={Math.round(bubble.borderOpacity * 100)}
               onChange={(e) => onChange({ borderOpacity: Number(e.target.value) / 100 })}
             />
           </label>
+          {bubble.borderMode !== 'solid' && (
+            <>
+              <label className="range-row">
+                <span>Border loop speed: {bubble.borderAnimationSpeed}s</span>
+                <DesignRangeInput
+                  min={1}
+                  max={20}
+                  step={0.5}
+                  value={bubble.borderAnimationSpeed}
+                  onChange={(e) =>
+                    onChange({ borderAnimationSpeed: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={bubble.borderAnimated}
+                  onChange={(e) => onChange({ borderAnimated: e.target.checked })}
+                />
+                <span>Loop border color animation</span>
+              </label>
+            </>
+          )}
         </div>
 
         <div className="option-grid">
           <label>
             <span className="setting-desc">
               Left accent stripe{' '}
-              <Hint text="Platform uses YouTube red or Twitch purple. Channel uses each channel's accent color. Custom uses one color for all messages." />
+              <Hint text="Platform uses YouTube red or Twitch purple. Channel uses each channel's accent color. Custom, Gradient, and Rainbow paint the left edge yourself." />
             </span>
             <select
               className="select"
@@ -647,7 +740,8 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               value={bubble.accentStripeMode}
               onChange={(e) =>
                 onChange({
-                  accentStripeMode: e.target.value as 'none' | 'platform' | 'channel' | 'custom'
+                  accentStripeMode: e.target
+                    .value as BubbleDesignConfig['accentStripeMode']
                 })
               }
             >
@@ -655,21 +749,22 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               <option value="platform">Platform Color (YT / TW)</option>
               <option value="channel">Channel Color</option>
               <option value="custom">Custom Color</option>
+              <option value="gradient">Two-Color Gradient</option>
+              <option value="rainbow">Animated Rainbow</option>
             </select>
           </label>
           {bubble.accentStripeMode !== 'none' && (
             <label className="range-row">
               <span>Stripe width: {bubble.accentStripeWidth}px</span>
-              <input
-                type="range"
-                min={2}
-                max={10}
+              <DesignRangeInput
+                min={1}
+                max={24}
                 value={bubble.accentStripeWidth}
                 onChange={(e) => onChange({ accentStripeWidth: Number(e.target.value) })}
               />
             </label>
           )}
-          {bubble.accentStripeMode === 'custom' && (
+          {bubble.accentStripeMode !== 'none' && bubble.accentStripeMode !== 'rainbow' && (
             <label>
               <span className="setting-desc">Stripe color</span>
               <input
@@ -680,13 +775,48 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
               />
             </label>
           )}
+          {bubble.accentStripeMode === 'gradient' && (
+            <label>
+              <span className="setting-desc">Stripe end color</span>
+              <input
+                type="color"
+                className="color-input"
+                value={bubble.accentStripeColor2}
+                onChange={(e) => onChange({ accentStripeColor2: e.target.value })}
+              />
+            </label>
+          )}
+          {(bubble.accentStripeMode === 'gradient' ||
+            bubble.accentStripeMode === 'rainbow') && (
+            <>
+              <label className="range-row">
+                <span>Stripe loop speed: {bubble.accentStripeAnimationSpeed}s</span>
+                <DesignRangeInput
+                  min={1}
+                  max={20}
+                  step={0.5}
+                  value={bubble.accentStripeAnimationSpeed}
+                  onChange={(e) =>
+                    onChange({ accentStripeAnimationSpeed: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={bubble.accentStripeAnimated}
+                  onChange={(e) => onChange({ accentStripeAnimated: e.target.checked })}
+                />
+                <span>Loop stripe color animation</span>
+              </label>
+            </>
+          )}
         </div>
 
         <div className="option-grid">
           <label className="range-row">
             <span>Padding X: {bubble.paddingX}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={2}
               max={28}
               value={bubble.paddingX}
@@ -695,8 +825,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           </label>
           <label className="range-row">
             <span>Padding Y: {bubble.paddingY}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={2}
               max={24}
               value={bubble.paddingY}
@@ -705,8 +834,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           </label>
           <label className="range-row">
             <span>Message gap: {bubble.gap}px</span>
-            <input
-              type="range"
+            <DesignRangeInput
               min={0}
               max={24}
               value={bubble.gap}
@@ -736,8 +864,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Shadow blur: {bubble.shadowBlur}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={40}
                 value={bubble.shadowBlur}
@@ -746,8 +873,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Shadow opacity: {Math.round(bubble.shadowOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(bubble.shadowOpacity * 100)}
@@ -756,8 +882,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Shadow X: {bubble.shadowOffsetX}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={-30}
                 max={30}
                 value={bubble.shadowOffsetX}
@@ -766,8 +891,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Shadow Y: {bubble.shadowOffsetY}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={-30}
                 max={30}
                 value={bubble.shadowOffsetY}
@@ -812,8 +936,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Pill opacity: {Math.round(bubble.metaBubbleBgOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(bubble.metaBubbleBgOpacity * 100)}
@@ -836,8 +959,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Border opacity: {Math.round(bubble.metaBubbleBorderOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(bubble.metaBubbleBorderOpacity * 100)}
@@ -848,8 +970,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Border width: {bubble.metaBubbleBorderWidth}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={6}
                 value={bubble.metaBubbleBorderWidth}
@@ -860,17 +981,74 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>
-                Pill radius: {bubble.metaBubbleRadius >= 999 ? 'full' : `${bubble.metaBubbleRadius}px`}
+                Link all corners: {bubble.metaBubbleRadius >= 999 ? 'full' : `${bubble.metaBubbleRadius}px`}
               </span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={40}
                 value={Math.min(40, bubble.metaBubbleRadius)}
                 onChange={(e) => {
                   const value = Number(e.target.value);
-                  onChange({ metaBubbleRadius: value >= 40 ? 999 : value });
+                  setAllMetaRadii(value >= 40 ? 999 : value);
                 }}
+              />
+            </label>
+            <label>
+              <span className="setting-desc">
+                Pill layer <Hint text="Front draws the username pill above the bubble surface. Behind tucks it under the message layer for a stamped look." />
+              </span>
+              <select
+                className="select"
+                style={{ width: '100%', marginTop: '4px' }}
+                value={bubble.metaBubbleLayer}
+                onChange={(e) =>
+                  onChange({ metaBubbleLayer: e.target.value as 'behind' | 'front' })
+                }
+              >
+                <option value="front">In front of bubble</option>
+                <option value="behind">Behind bubble content</option>
+              </select>
+            </label>
+          </div>
+          <div className="pill-control-grid">
+            <label className="range-row">
+              <span>Top-left: {bubble.metaBubbleRadiusTopLeft}px</span>
+              <DesignRangeInput
+                min={0}
+                max={999}
+                value={bubble.metaBubbleRadiusTopLeft}
+                onChange={(e) => onChange({ metaBubbleRadiusTopLeft: Number(e.target.value) })}
+              />
+            </label>
+            <label className="range-row">
+              <span>Top-right: {bubble.metaBubbleRadiusTopRight}px</span>
+              <DesignRangeInput
+                min={0}
+                max={999}
+                value={bubble.metaBubbleRadiusTopRight}
+                onChange={(e) => onChange({ metaBubbleRadiusTopRight: Number(e.target.value) })}
+              />
+            </label>
+            <label className="range-row">
+              <span>Bottom-right: {bubble.metaBubbleRadiusBottomRight}px</span>
+              <DesignRangeInput
+                min={0}
+                max={999}
+                value={bubble.metaBubbleRadiusBottomRight}
+                onChange={(e) =>
+                  onChange({ metaBubbleRadiusBottomRight: Number(e.target.value) })
+                }
+              />
+            </label>
+            <label className="range-row">
+              <span>Bottom-left: {bubble.metaBubbleRadiusBottomLeft}px</span>
+              <DesignRangeInput
+                min={0}
+                max={999}
+                value={bubble.metaBubbleRadiusBottomLeft}
+                onChange={(e) =>
+                  onChange({ metaBubbleRadiusBottomLeft: Number(e.target.value) })
+                }
               />
             </label>
           </div>
@@ -896,8 +1074,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Item gap: {bubble.metaGap}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={16}
                 value={bubble.metaGap}
@@ -906,8 +1083,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Padding X: {bubble.metaBubblePaddingX}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={24}
                 value={bubble.metaBubblePaddingX}
@@ -918,8 +1094,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Padding Y: {bubble.metaBubblePaddingY}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={16}
                 value={bubble.metaBubblePaddingY}
@@ -961,8 +1136,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
                 Pill offset X: {bubble.metaBubbleOffsetX}px{' '}
                 <Hint text="Moves the floating username pill left or right. Most visible with the Split Floating Author Pill layout." />
               </span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={-60}
                 max={60}
                 value={bubble.metaBubbleOffsetX}
@@ -973,8 +1147,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Pill offset Y: {bubble.metaBubbleOffsetY}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={-40}
                 max={40}
                 value={bubble.metaBubbleOffsetY}
@@ -1010,8 +1183,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
                 Rotation: {bubble.metaBubbleRotation}&deg;{' '}
                 <Hint text="Rotates the whole username pill, including its background, avatar, badge, and text. The custom username SVG keeps its own rotation control." />
               </span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={-180}
                 max={180}
                 value={bubble.metaBubbleRotation}
@@ -1077,8 +1249,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
           <div className="pill-control-grid">
             <label className="range-row">
               <span>Shadow blur: {bubble.metaBubbleShadowBlur}px</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={30}
                 value={bubble.metaBubbleShadowBlur}
@@ -1089,8 +1260,7 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
             </label>
             <label className="range-row">
               <span>Shadow opacity: {Math.round(bubble.metaBubbleShadowOpacity * 100)}%</span>
-              <input
-                type="range"
+              <DesignRangeInput
                 min={0}
                 max={100}
                 value={Math.round(bubble.metaBubbleShadowOpacity * 100)}

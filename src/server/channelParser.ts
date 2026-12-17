@@ -1,4 +1,5 @@
 import { Platform } from '../shared/types.js';
+import { isSupportedPlatform } from '../shared/platforms.js';
 
 export interface ParsedChannelInput {
   platform: Platform;
@@ -18,9 +19,15 @@ export function parseChannelInput(rawInput: string, platformHint?: Platform): Pa
   if (!trimmed) {
     throw new Error('Channel name or URL is required.');
   }
+  if (platformHint !== undefined && !isSupportedPlatform(platformHint)) {
+    throw new Error('Unsupported platform. Choose YouTube or Twitch.');
+  }
 
   // Handle URLs directly
-  if (/^https?:\/\//i.test(trimmed) || /^(?:www\.|m\.)?(?:youtube\.com|youtu\.be|twitch\.tv)\//i.test(trimmed)) {
+  if (
+    /^https?:\/\//i.test(trimmed) ||
+    /^(?:www\.|m\.)?(?:youtube\.com|youtu\.be|twitch\.tv)\//i.test(trimmed)
+  ) {
     const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     let url: URL;
     try {
@@ -123,7 +130,7 @@ export function parseChannelInput(rawInput: string, platformHint?: Platform): Pa
     throw new Error('Only YouTube and Twitch channels are supported.');
   }
 
-  // Handle bare identifiers
+  // Handle explicit platform hints for bare identifiers
   if (trimmed.startsWith('@')) {
     if (!YOUTUBE_HANDLE_RE.test(trimmed)) {
       throw new Error('Invalid YouTube @handle format.');
@@ -173,7 +180,7 @@ export function parseChannelInput(rawInput: string, platformHint?: Platform): Pa
   // Default bare name or twitch hint
   const login = trimmed.toLowerCase();
   if (!TWITCH_LOGIN_RE.test(login)) {
-    throw new Error('Invalid Twitch channel name. Use 2-25 letters, numbers, or underscores.');
+    throw new Error('Invalid channel name. Use a @YouTubeHandle, URL, or Twitch username.');
   }
   return {
     platform: 'twitch',
