@@ -526,10 +526,18 @@ button, input, select, textarea {
   color: var(--live-text);
 }
 
-.switch-btn[aria-pressed="true"].is-selected-btn {
+.switch-btn[aria-pressed="true"].is-selected-btn,
+.switch-btn[aria-selected="true"].is-selected-btn {
   border-color: var(--accent-amber);
   background: color-mix(in srgb, var(--accent-amber) 16%, transparent);
   color: var(--accent-amber);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-amber) 45%, transparent);
+}
+
+.switch-btn[aria-selected="true"].is-selected-btn::before {
+  content: "✓";
+  font-size: 11px;
+  line-height: 1;
 }
 
 .icon-action-btn {

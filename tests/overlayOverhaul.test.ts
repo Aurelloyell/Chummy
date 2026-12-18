@@ -214,6 +214,38 @@ describe('In and Out Animations overhaul', () => {
     const html = renderOverlayHtml(overlay, { channelsFilter: null, mode: 'selected' });
     expect(html).toContain('.chummy-text {\n  display: inline-block;');
   });
+
+  it('marks the selected animation element and track tabs visually', async () => {
+    const stylesheet = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/styles.css'),
+      'utf8'
+    );
+    expect(stylesheet).toContain(
+      '.switch-btn[aria-selected="true"].is-selected-btn'
+    );
+    expect(stylesheet).toContain(
+      '.switch-btn[aria-selected="true"].is-selected-btn::before'
+    );
+    const source = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/AnimationDesignerPanel.tsx'),
+      'utf8'
+    );
+    expect(source).toContain('aria-selected={activeElement === info.key}');
+    expect(source).toContain('aria-selected={activeTrack === trackKey}');
+    expect(source).toContain("activeElement === info.key ? 'is-selected-btn' : ''");
+    expect(source).toContain("activeTrack === trackKey ? 'is-selected-btn' : ''");
+  });
+
+  it('removes the unused Username Pill on/off toggle from the bubble designer', async () => {
+    const source = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/BubbleDesignerPanel.tsx'),
+      'utf8'
+    );
+    expect(source).not.toContain("'Pill off'");
+    expect(source).not.toContain("'Pill on'");
+    expect(source).not.toContain('metaBubbleEnabled: e.target.checked');
+    expect(source).not.toContain('pill switch is on');
+  });
 });
 
 describe('Memory and performance safeguards', () => {
