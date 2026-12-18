@@ -18,7 +18,7 @@ Combine chat from **multiple YouTube channels** and **multiple Twitch channels**
 ## Quick Start
 
 - Chummy needs Node.js 18 or newer.
-  
+- open cmd and cd to the folder then run the following command
 - npm install
 - npm run build
   
