@@ -325,7 +325,7 @@ describe('Memory and performance safeguards', () => {
   it('caps rendered chat rows below the configurable message buffer', () => {
     expect(MAX_RENDERED_CHAT_ROWS).toBeLessThanOrEqual(150);
     expect(MAX_RENDERED_CHAT_ROWS).toBeGreaterThanOrEqual(50);
-  });
+  });   
 
   it('keeps the hub message buffer bounded', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'chummy-memory-'));
