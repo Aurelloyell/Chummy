@@ -4,8 +4,37 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { ChatHub } from '../src/server/chatHub.js';
-import { ConfigStore } from '../src/server/configStore.js';
+import { ConfigStore, DEFAULT_SETTINGS } from '../src/server/configStore.js';
 import { createChummyServer } from '../src/server/index.js';
+import { renderOverlayHtml } from '../src/server/overlayHtml.js';
+
+function extractFunction(source: string, name: string): string {
+  const start = source.indexOf(`function ${name}(`);
+  if (start < 0) throw new Error(`Missing function ${name}`);
+  let depth = 0;
+  let opened = false;
+  for (let i = start; i < source.length; i += 1) {
+    if (source[i] === '{') {
+      depth += 1;
+      opened = true;
+    } else if (source[i] === '}') {
+      depth -= 1;
+      if (opened && depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`Unclosed function ${name}`);
+}
+
+function buildKey() {
+  return {
+    id: 'tw-test',
+    platform: 'twitch',
+    handleOrLogin: 'AwRellu',
+    enabled: true,
+    selected: false,
+    liveState: { isLive: false }
+  };
+}
 
 describe('HTTP API, WebSocket broadcast, and OBS /overlay', () => {
   const tempDirs: string[] = [];
@@ -13,6 +42,46 @@ describe('HTTP API, WebSocket broadcast, and OBS /overlay', () => {
   afterEach(async () => {
     await Promise.all(tempDirs.map((d) => fs.rm(d, { recursive: true, force: true })));
     tempDirs.length = 0;
+  });
+
+  it('includes Twitch test messages in selected mode even when the Twitch channel is unselected', () => {
+    const overlay = structuredClone(DEFAULT_SETTINGS.overlay);
+    const html = renderOverlayHtml(overlay, { channelsFilter: null, mode: 'selected' });
+    const configMatch = html.match(/const CONFIG = (\{.*\});\r?\n\s*const root =/);
+    expect(configMatch).toBeTruthy();
+    const config = JSON.parse(configMatch![1]);
+    const helperNames = [
+      'normalizeChatterName',
+      'findCustomUserRule',
+      'detectRoleFlags',
+      'roleKeyForBadge',
+      'shouldIncludeMessage'
+    ];
+    const source = helperNames.map((name) => extractFunction(html, name)).join('\n');
+    const factory = new Function(
+      'CONFIG',
+      'channelMap',
+      `${source}\nreturn shouldIncludeMessage;`
+    ) as (
+      config: Record<string, unknown>,
+      channels: Map<string, ReturnType<typeof buildKey>>
+    ) => (msg: Record<string, unknown>) => boolean;
+    const channel = buildKey();
+    const channels = new Map([[channel.id, channel]]);
+    const shouldInclude = factory(config, channels);
+    const testMessage = {
+      id: 'test:tw123',
+      channelId: channel.id,
+      platform: 'twitch',
+      author: 'KappaTester',
+      rawText: 'Hello Twitch Overlay!',
+      badges: [{ role: 'moderator', label: 'Moderator' }]
+    };
+    expect(shouldInclude(testMessage)).toBe(true);
+    expect(shouldInclude({ ...testMessage, id: 'live-msg-1' })).toBe(false);
+
+    const filtered = factory({ ...config, channelsFilter: ['some-other-channel'] }, channels);
+    expect(filtered(testMessage)).toBe(false);
   });
 
   it('serves /overlay with OBS CSS selectors, escapes style breakouts, and streams WS messages', async () => {

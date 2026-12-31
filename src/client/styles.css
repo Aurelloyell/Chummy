@@ -1598,6 +1598,14 @@ button, input, select, textarea {
   font-size: 14px;
 }
 
+.settings-subhead {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+}
+
 .theme-preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -1748,7 +1756,70 @@ button, input, select, textarea {
 .settings-inline-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.feed-keyword-input {
+  min-height: 68px;
+  resize: vertical;
+  font-family: var(--font-mono);
+}
+
+.feed-profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feed-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.feed-profile-card.is-active {
+  border-color: var(--accent-amber);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-amber) 35%, transparent);
+}
+
+.feed-profile-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.feed-profile-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+}
+
+.feed-profile-channels label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.feed-profile-id {
+  align-self: center;
+  margin-right: auto;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  .feed-profile-head {
+    grid-template-columns: 1fr;
+  }
 }
 
 .modal-footer {

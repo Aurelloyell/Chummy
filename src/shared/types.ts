@@ -353,17 +353,94 @@ export interface HubThemeConfig {
   accentInk: string;
 }
 
+export type ChatFeedFontPreset = 'sans' | 'rounded' | 'mono' | 'serif' | 'pixel';
+export type ChatFeedMessageStyle = 'cards' | 'bubbles' | 'plain' | 'glass';
+export type ChatFeedEnterAnimation = 'none' | 'fade' | 'slide-up' | 'pop';
+export type ChatFeedTimeFormat = 'locale' | '12h' | '24h';
+export type ChatFeedMode = 'selected' | 'all' | 'live';
+export type ChatFeedLayout = 'combined' | 'split';
+
+export interface ChatFeedPopupSettings {
+  width: number;
+  height: number;
+  fontSize: number;
+  backgroundColor: string;
+  backgroundOpacity: number;
+  contentOpacity: number;
+  textColor: string;
+  accentColor: string;
+  borderWidth: number;
+  borderColor: string;
+  borderOpacity: number;
+  cornerRadius: number;
+  alwaysOnTop: boolean;
+  showTimestamps: boolean;
+  maxMessages: number;
+  shortcut: string;
+  lockShortcut: string;
+  opacityShortcut: string;
+  ghostShortcut: string;
+  locked: boolean;
+  layout: ChatFeedLayout;
+  ghostMode: boolean;
+  keywords: string[];
+  keywordFilterEnabled: boolean;
+  mentionsOnly: boolean;
+  fontPreset: ChatFeedFontPreset;
+  messageStyle: ChatFeedMessageStyle;
+  messageColor: string;
+  messageOpacity: number;
+  messageBorderColor: string;
+  messageBorderOpacity: number;
+  messageBorderWidth: number;
+  messageCornerRadius: number;
+  messageGap: number;
+  messagePaddingX: number;
+  messagePaddingY: number;
+  highlightEvents: boolean;
+  showAvatars: boolean;
+  avatarDisplayMode: AvatarDisplayMode;
+  avatarSize: number;
+  avatarRadius: number;
+  showPlatform: boolean;
+  showChannel: boolean;
+  showRoleTags: boolean;
+  showBadges: boolean;
+  timeFormat: ChatFeedTimeFormat;
+  enterAnimation: ChatFeedEnterAnimation;
+  animationDurationMs: number;
+  backdropBlur: number;
+  chromeOpacity: number;
+}
+
+export interface ChatFeedProfile {
+  id: string;
+  name: string;
+  mode: ChatFeedMode;
+  channels: string[];
+  settings: ChatFeedPopupSettings;
+}
+
 export interface PinnedChatSettings {
   backgroundColor: string;
   backgroundOpacity: number;
   chatColor: string;
   chatOpacity: number;
+  chatContentOpacity: number;
   textColor: string;
   accentColor: string;
+  borderWidth: number;
+  borderColor: string;
+  borderOpacity: number;
+  cornerRadius: number;
   fontSize: number;
   width: number;
   height: number;
   shortcut: string;
+  lockShortcut: string;
+  findShortcut: string;
+  findUsesFeedShortcut: boolean;
+  locked: boolean;
   seamless: boolean;
 }
 
@@ -607,19 +684,52 @@ export interface BubbleDesignConfig {
   metaSvgRotation: number;
 }
 
+export type OverlayTextTransform = 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+export type OverlayTextAlign = 'left' | 'center' | 'right';
+export type OverlayBadgeShape = 'square' | 'rounded' | 'pill' | 'circle';
+
 export interface TypographyDesignConfig {
   fontPreset: 'sans' | 'rounded' | 'mono' | 'serif' | 'pixel' | 'custom';
   customFontName: string;
   fontSize: number;
   fontWeight: number;
   lineHeight: number;
+  letterSpacing: number;
+  textTransform: OverlayTextTransform;
+  textAlign: OverlayTextAlign;
   textColor: string;
   textOutline: boolean;
+  textOutlineWidth: number;
+  textOutlineColor: string;
   textShadow: boolean;
+  textShadowColor: string;
+  textShadowBlur: number;
+  textShadowOffsetX: number;
+  textShadowOffsetY: number;
+  textShadowOpacity: number;
   authorColorMode: 'user' | 'custom';
   authorCustomColor: string;
   authorBold: boolean;
+  authorItalic: boolean;
+  authorUnderline: boolean;
+  authorScale: number;
   emoteScale: number;
+}
+
+export interface BadgeDesignConfig {
+  badgeScale: number;
+  badgeShape: OverlayBadgeShape;
+  badgeTextColor: string;
+  badgeBgColor: string;
+  badgeBgOpacity: number;
+  badgeGap: number;
+  platformBadgeScale: number;
+  platformBadgeTextColor: string;
+  channelTagColor: string;
+  channelTagBgColor: string;
+  channelTagBgOpacity: number;
+  timestampColor: string;
+  timestampSize: number;
 }
 
 export interface OverlayFilterConfig {
@@ -640,6 +750,7 @@ export interface OverlayDesignConfig {
   userRules: CustomChatterRule[];
   bubble: BubbleDesignConfig;
   typography: TypographyDesignConfig;
+  badges: BadgeDesignConfig;
   vector: VectorLayerConfig;
   vectors: VectorLayerConfig[];
   filters: OverlayFilterConfig;
@@ -677,6 +788,9 @@ export interface AppSettings {
   hubTheme: HubThemeConfig;
   hubUi: HubUiMode;
   pinnedChat: PinnedChatSettings;
+  chatFeedPopup: ChatFeedPopupSettings;
+  chatFeedMode: ChatFeedMode;
+  chatFeedProfiles: ChatFeedProfile[];
   overlay: OverlaySettings;
 }
 
@@ -687,11 +801,50 @@ export interface HubSnapshot {
 }
 
 export type ServerWsEvent =
-  | { type: 'snapshot'; data: HubSnapshot }
+  | {
+      type: 'snapshot';
+      data: HubSnapshot;
+      pinCss?: string;
+      pinCssTransparent?: string;
+      feedCss?: string;
+      feedCssTransparent?: string;
+      feedProfileCss?: Record<string, string>;
+      feedProfileCssTransparent?: Record<string, string>;
+    }
   | { type: 'channel_upsert'; channel: ChannelConfig }
   | { type: 'channel_remove'; channelId: string }
-  | { type: 'settings_update'; settings: AppSettings; css?: string }
+  | {
+      type: 'settings_update';
+      settings: AppSettings;
+      css?: string;
+      pinCss?: string;
+      pinCssTransparent?: string;
+      feedCss?: string;
+      feedCssTransparent?: string;
+      feedProfileCss?: Record<string, string>;
+      feedProfileCssTransparent?: Record<string, string>;
+    }
+  | {
+      type: 'pinned_preview';
+      pinnedChat: PinnedChatSettings;
+      pinCss: string;
+      pinCssTransparent: string;
+    }
+  | {
+      type: 'feed_preview';
+      profileId?: string;
+      chatFeedPopup: ChatFeedPopupSettings;
+      feedCss: string;
+      feedCssTransparent: string;
+    }
   | { type: 'chat_message'; message: ChatMessage }
   | { type: 'chat_avatar'; channelId: string; authorId?: string; authorName?: string; avatarUrl: string }
-  | { type: 'chat_delete'; messageId?: string; channelId: string; authorName?: string; clearAll?: boolean }
+  | {
+      type: 'chat_delete';
+      messageId?: string;
+      channelId: string;
+      authorId?: string;
+      authorName?: string;
+      clearAll?: boolean;
+    }
   | { type: 'chat_clear' };

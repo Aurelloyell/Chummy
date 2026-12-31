@@ -4,14 +4,34 @@ import {
   ChannelConfig,
   ChannelLiveState,
   ChatBadge,
+  ChatFeedPopupSettings,
+  ChatFeedProfile,
   ChatMessage,
   HubSnapshot,
+  PinnedChatSettings,
   Platform,
   ServerWsEvent
 } from '../shared/types.js';
-import { sanitizeHubTheme, sanitizePinnedChat } from '../shared/appearancePresets.js';
+import {
+  sanitizeChatFeedProfile,
+  sanitizeChatFeedPopup,
+  sanitizeHubTheme,
+  sanitizePinnedChat
+} from '../shared/appearancePresets.js';
+import {
+  buildChatFeedCss,
+  buildChatFeedProfileCssMap
+} from '../shared/chatFeedTheme.js';
+import { buildPinnedChatCss } from '../shared/pinnedChatTheme.js';
 import { parseChannelInput } from './channelParser.js';
-import { buildFullOverlayCss, ConfigStore, DEFAULT_SETTINGS, mergeAppSettings } from './configStore.js';
+import {
+  BUFFER_MESSAGE_LIMITS,
+  buildFullOverlayCss,
+  ConfigStore,
+  DEFAULT_SETTINGS,
+  mergeAppSettings,
+  POLL_INTERVAL_LIMITS
+} from './configStore.js';
 import { isSupportedPlatform } from '../shared/platforms.js';
 import { sanitizeCssColor, sanitizeCustomCss } from './security.js';
 import { TwitchChannelWorker, TwitchMonitorCallbacks } from './twitchMonitor.js';
@@ -220,6 +240,55 @@ export class ChatHub {
     };
   }
 
+  /**
+   * Broadcast an unsaved pinned-chat draft so pinned windows preview slider and
+   * colour edits live. Passing null reverts open pinned windows to saved
+   * settings. Nothing is persisted here.
+   */
+  public previewPinnedChat(raw: Partial<PinnedChatSettings> | null): PinnedChatSettings {
+    const pinnedChat = raw
+      ? sanitizePinnedChat({ ...this.settings.pinnedChat, ...raw })
+      : this.settings.pinnedChat;
+    this.emit({
+      type: 'pinned_preview',
+      pinnedChat,
+      pinCss: buildPinnedChatCss(pinnedChat),
+      pinCssTransparent: buildPinnedChatCss(pinnedChat, { transparent: true, tauri: true })
+    });
+    return pinnedChat;
+  }
+
+  /**
+   * Broadcast an unsaved chat-feed monitor draft for the floating popup.
+   * When profileId is supplied, preview against that named feed profile.
+   */
+  public previewChatFeedPopup(
+    raw: Partial<ChatFeedPopupSettings> | null,
+    profileId?: string
+  ): ChatFeedPopupSettings {
+    const normalizedProfileId =
+      typeof profileId === 'string' && profileId.trim() ? profileId.trim() : '';
+    const profile = normalizedProfileId
+      ? this.settings.chatFeedProfiles.find((entry) => entry.id === normalizedProfileId)
+      : undefined;
+    if (normalizedProfileId && !profile) {
+      throw new Error('Feed profile not found.');
+    }
+    const base = profile ? profile.settings : this.settings.chatFeedPopup;
+    const chatFeedPopup = raw
+      ? sanitizeChatFeedPopup({ ...base, ...raw })
+      : base;
+    const event: ServerWsEvent = {
+      type: 'feed_preview',
+      chatFeedPopup,
+      feedCss: buildChatFeedCss(chatFeedPopup),
+      feedCssTransparent: buildChatFeedCss(chatFeedPopup, { transparent: true, tauri: true })
+    };
+    if (profile) event.profileId = profile.id;
+    this.emit(event);
+    return chatFeedPopup;
+  }
+
   public async addChannel(
     rawInput: string,
     options?: {
@@ -244,18 +313,24 @@ export class ChatHub {
     }
 
     const index = this.channels.size;
+    const displayName =
+      typeof options?.displayName === 'string' && options.displayName.trim()
+        ? options.displayName.trim().slice(0, 100)
+        : parsed.displayName;
     const channel: ChannelConfig = {
       id: `${CHANNEL_ID_PREFIX[parsed.platform]}-${crypto.randomUUID().slice(0, 8)}`,
       platform: parsed.platform,
       input: rawInput.trim(),
       handleOrLogin: parsed.handleOrLogin,
-      displayName: options?.displayName?.trim() || parsed.displayName,
+      displayName,
       avatarUrl: null,
       accentColor: CHANNEL_ACCENTS[index % CHANNEL_ACCENTS.length],
-      enabled: options?.enabled ?? true,
-      selected: options?.selected ?? false,
+      enabled: typeof options?.enabled === 'boolean' ? options.enabled : true,
+      selected: typeof options?.selected === 'boolean' ? options.selected : false,
       connectWhenOffline:
-        options?.connectWhenOffline ?? parsed.platform === 'twitch',
+        typeof options?.connectWhenOffline === 'boolean'
+          ? options.connectWhenOffline
+          : parsed.platform === 'twitch',
       pinnedVideoId: parsed.pinnedVideoId,
       liveState: {
         status: 'checking',
@@ -297,10 +372,55 @@ export class ChatHub {
     if (!existing) {
       throw new Error('Channel not found.');
     }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new Error('Channel update must be an object.');
+    }
+
+    const source = patch as Record<string, unknown>;
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(source, key);
+    const clean: Partial<
+      Pick<
+        ChannelConfig,
+        'displayName' | 'enabled' | 'selected' | 'connectWhenOffline' | 'pinnedVideoId' | 'accentColor'
+      >
+    > = {};
+
+    if (has('displayName')) {
+      if (typeof source.displayName !== 'string' || !source.displayName.trim()) {
+        throw new Error('displayName must be a non-empty string.');
+      }
+      clean.displayName = source.displayName.trim().slice(0, 80);
+    }
+    for (const key of ['enabled', 'selected', 'connectWhenOffline'] as const) {
+      if (!has(key)) continue;
+      if (typeof source[key] !== 'boolean') {
+        throw new Error(`${key} must be a boolean.`);
+      }
+      clean[key] = source[key] as boolean;
+    }
+    if (has('pinnedVideoId')) {
+      const value = source.pinnedVideoId;
+      if (value === null || value === '') {
+        clean.pinnedVideoId = null;
+      } else if (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value.trim())) {
+        clean.pinnedVideoId = value.trim();
+      } else {
+        throw new Error('pinnedVideoId must be a valid video ID or null.');
+      }
+    }
+    if (has('accentColor')) {
+      if (
+        typeof source.accentColor !== 'string' ||
+        !/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(source.accentColor.trim())
+      ) {
+        throw new Error('accentColor must be a 3 or 6 digit hex color.');
+      }
+      clean.accentColor = source.accentColor.trim().toLowerCase();
+    }
 
     const updated: ChannelConfig = {
       ...existing,
-      ...patch
+      ...clean
     };
 
     this.channels.set(channelId, updated);
@@ -330,72 +450,125 @@ export class ChatHub {
     this.scheduleSave();
   }
 
+  /** Update a single named feed profile, merging settings and policy fields. */
+  public async updateFeedProfile(
+    profileId: string,
+    patch: {
+      name?: unknown;
+      mode?: unknown;
+      channels?: unknown;
+      settings?: unknown;
+    }
+  ): Promise<ChatFeedProfile> {
+    const existing = this.settings.chatFeedProfiles.find(
+      (profile) => profile.id === profileId
+    );
+    if (!existing) throw new Error('Feed profile not found.');
+    const source = patch && typeof patch === 'object' ? patch : {};
+    const settingsPatch =
+      source.settings &&
+      typeof source.settings === 'object' &&
+      !Array.isArray(source.settings)
+        ? (source.settings as Record<string, unknown>)
+        : {};
+    const merged = {
+      ...existing,
+      ...(source.name !== undefined ? { name: source.name } : {}),
+      ...(source.mode !== undefined ? { mode: source.mode } : {}),
+      ...(source.channels !== undefined ? { channels: source.channels } : {}),
+      id: existing.id,
+      settings: { ...existing.settings, ...settingsPatch }
+    };
+    const sanitized = sanitizeChatFeedProfile(merged, 0);
+    if (!sanitized) throw new Error('Invalid feed profile.');
+    const profile: ChatFeedProfile = { ...sanitized, id: existing.id };
+    const profiles = this.settings.chatFeedProfiles.map((entry) =>
+      entry.id === existing.id ? profile : entry
+    );
+    await this.updateSettings({ chatFeedProfiles: profiles });
+    return profile;
+  }
+
   public async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    const mergedOverlay = patch.overlay
+    const source =
+      patch && typeof patch === 'object' && !Array.isArray(patch)
+        ? (patch as Partial<AppSettings>)
+        : {};
+    const overlayPatch =
+      source.overlay && typeof source.overlay === 'object' && !Array.isArray(source.overlay)
+        ? source.overlay
+        : undefined;
+    const designPatch =
+      overlayPatch?.design &&
+      typeof overlayPatch.design === 'object' &&
+      !Array.isArray(overlayPatch.design)
+        ? overlayPatch.design
+        : undefined;
+    const mergedOverlay = overlayPatch
       ? {
           ...this.settings.overlay,
-          ...patch.overlay,
-          design: patch.overlay.design
+          ...overlayPatch,
+          design: designPatch
             ? {
                 ...this.settings.overlay.design,
-                ...patch.overlay.design,
+                ...designPatch,
                 anim: {
                   ...this.settings.overlay.design.anim,
-                  ...(patch.overlay.design.anim ?? {})
+                  ...(designPatch.anim ?? {})
                 },
                 highlight: {
                   ...this.settings.overlay.design.highlight,
-                  ...(patch.overlay.design.highlight ?? {})
+                  ...(designPatch.highlight ?? {})
                 },
-                roles: patch.overlay.design.roles
+                roles: designPatch.roles
                   ? {
                       broadcaster: {
                         ...this.settings.overlay.design.roles.broadcaster,
-                        ...(patch.overlay.design.roles.broadcaster ?? {})
+                        ...(designPatch.roles.broadcaster ?? {})
                       },
                       moderator: {
                         ...this.settings.overlay.design.roles.moderator,
-                        ...(patch.overlay.design.roles.moderator ?? {})
+                        ...(designPatch.roles.moderator ?? {})
                       },
                       vip: {
                         ...this.settings.overlay.design.roles.vip,
-                        ...(patch.overlay.design.roles.vip ?? {})
+                        ...(designPatch.roles.vip ?? {})
                       },
                       subscriber: {
                         ...this.settings.overlay.design.roles.subscriber,
-                        ...(patch.overlay.design.roles.subscriber ?? {})
+                        ...(designPatch.roles.subscriber ?? {})
                       },
                       viewer: {
                         ...this.settings.overlay.design.roles.viewer,
-                        ...(patch.overlay.design.roles.viewer ?? {})
+                        ...(designPatch.roles.viewer ?? {})
                       }
                     }
                   : this.settings.overlay.design.roles,
                 bubble: {
                   ...this.settings.overlay.design.bubble,
-                  ...(patch.overlay.design.bubble ?? {})
+                  ...(designPatch.bubble ?? {})
                 },
                 typography: {
                   ...this.settings.overlay.design.typography,
-                  ...(patch.overlay.design.typography ?? {})
+                  ...(designPatch.typography ?? {})
                 },
                 vector: {
                   ...this.settings.overlay.design.vector,
-                  ...(patch.overlay.design.vector ?? {})
+                  ...(designPatch.vector ?? {})
                 },
                 vectors:
-                  patch.overlay.design.vectors !== undefined
-                    ? patch.overlay.design.vectors
+                  designPatch.vectors !== undefined
+                    ? designPatch.vectors
                     : this.settings.overlay.design.vectors,
                 filters: {
                   ...this.settings.overlay.design.filters,
-                  ...(patch.overlay.design.filters ?? {})
+                  ...(designPatch.filters ?? {})
                 }
               }
             : this.settings.overlay.design,
           customCss:
-            typeof patch.overlay.customCss === 'string'
-              ? sanitizeCustomCss(patch.overlay.customCss)
+            typeof overlayPatch.customCss === 'string'
+              ? sanitizeCustomCss(overlayPatch.customCss)
               : this.settings.overlay.customCss
         }
       : this.settings.overlay;
@@ -403,28 +576,51 @@ export class ChatHub {
     const previousAutoDetect = this.settings.autoDetectEnabled;
     const previousPollSeconds = this.settings.pollIntervalSeconds;
     const pollSeconds =
-      typeof patch.pollIntervalSeconds === 'number'
-        ? Math.max(10, Math.min(300, Math.round(patch.pollIntervalSeconds)))
+      typeof source.pollIntervalSeconds === 'number' &&
+      Number.isFinite(source.pollIntervalSeconds)
+        ? Math.max(
+            POLL_INTERVAL_LIMITS.min,
+            Math.min(
+              POLL_INTERVAL_LIMITS.max,
+              Math.round(source.pollIntervalSeconds)
+            )
+          )
         : this.settings.pollIntervalSeconds;
 
     const maxBuffer =
-      typeof patch.maxBufferMessages === 'number'
-        ? Math.max(50, Math.min(1000, Math.round(patch.maxBufferMessages)))
+      typeof source.maxBufferMessages === 'number' &&
+      Number.isFinite(source.maxBufferMessages)
+        ? Math.max(
+            BUFFER_MESSAGE_LIMITS.min,
+            Math.min(
+              BUFFER_MESSAGE_LIMITS.max,
+              Math.round(source.maxBufferMessages)
+            )
+          )
         : this.settings.maxBufferMessages;
+
+    const recordPatch = (value: unknown): Record<string, any> =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, any>)
+        : {};
 
     this.settings = mergeAppSettings({
       ...this.settings,
-      ...patch,
+      ...source,
       pollIntervalSeconds: pollSeconds,
       maxBufferMessages: maxBuffer,
       overlay: mergedOverlay,
       hubTheme: sanitizeHubTheme({
         ...this.settings.hubTheme,
-        ...(patch.hubTheme ?? {})
+        ...recordPatch(source.hubTheme)
       }),
       pinnedChat: sanitizePinnedChat({
         ...this.settings.pinnedChat,
-        ...(patch.pinnedChat ?? {})
+        ...recordPatch(source.pinnedChat)
+      }),
+      chatFeedPopup: sanitizeChatFeedPopup({
+        ...this.settings.chatFeedPopup,
+        ...recordPatch(source.chatFeedPopup)
       })
     });
 
@@ -441,7 +637,22 @@ export class ChatHub {
     this.emit({
       type: 'settings_update',
       settings: this.settings,
-      css: buildFullOverlayCss(this.settings.overlay)
+      css: buildFullOverlayCss(this.settings.overlay),
+      pinCss: buildPinnedChatCss(this.settings.pinnedChat),
+      pinCssTransparent: buildPinnedChatCss(this.settings.pinnedChat, {
+        transparent: true,
+        tauri: true
+      }),
+      feedCss: buildChatFeedCss(this.settings.chatFeedPopup),
+      feedCssTransparent: buildChatFeedCss(this.settings.chatFeedPopup, {
+        transparent: true,
+        tauri: true
+      }),
+      feedProfileCss: buildChatFeedProfileCssMap(this.settings.chatFeedProfiles),
+      feedProfileCssTransparent: buildChatFeedProfileCssMap(
+        this.settings.chatFeedProfiles,
+        { transparent: true, tauri: true }
+      )
     });
     this.scheduleSave();
     return this.settings;
@@ -795,6 +1006,7 @@ export class ChatHub {
       type: 'chat_delete',
       channelId: payload.channelId,
       messageId: payload.messageId,
+      authorId: payload.authorId,
       authorName: payload.authorName,
       clearAll: payload.clearAll
     });

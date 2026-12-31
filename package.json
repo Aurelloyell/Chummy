@@ -12,6 +12,12 @@
     "build:server": "tsc -p tsconfig.server.json",
     "build": "node scripts/build.mjs",
     "start": "node dist/server/server/index.js",
+    "launch": "node scripts/launcher.mjs",
+    "launch:lan": "node scripts/launcher.mjs --mode lan",
+    "pin": "node scripts/launcher.mjs --pin",
+    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop:bundle": "node scripts/build-desktop.mjs --bundle",
+    "desktop:dev": "tauri dev",
     "test": "node scripts/run-tests.mjs",
     "typecheck": "tsc --noEmit"
   },
@@ -22,12 +28,14 @@
     "ws": "^8.18.2"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/express": "^5.0.3",
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vitest": "^3.1.3"

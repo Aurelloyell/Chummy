@@ -8,6 +8,7 @@ import {
   StreamInfo
 } from '../shared/types.js';
 import { buildYouTubeLiveUrl, buildYouTubeStreamsUrl } from './channelParser.js';
+import { fetchWithTimeout } from './http.js';
 import { isAllowedFetchUrl, sanitizeCssColor, sanitizeImageUrl } from './security.js';
 
 const YT_HEADERS = {
@@ -476,7 +477,7 @@ export class YouTubeChannelWorker {
         throw new Error('Blocked non-YouTube URL.');
       }
 
-      const res = await fetch(liveUrl, { headers: YT_HEADERS });
+      const res = await fetchWithTimeout(liveUrl, { headers: YT_HEADERS }, 15_000);
       if (res.status === 404) {
         const offlineState: ChannelLiveState = {
           status: 'error',
@@ -515,7 +516,7 @@ export class YouTubeChannelWorker {
         const streamsUrl = buildYouTubeStreamsUrl(this.channel.handleOrLogin);
         if (streamsUrl && isAllowedFetchUrl(streamsUrl)) {
           try {
-            const sRes = await fetch(streamsUrl, { headers: YT_HEADERS });
+            const sRes = await fetchWithTimeout(streamsUrl, { headers: YT_HEADERS }, 15_000);
             if (sRes.ok) {
               const sHtml = await sRes.text();
               const tabInfo = parseYouTubeStreamsTab(sHtml);
@@ -629,7 +630,7 @@ export class YouTubeChannelWorker {
       try {
         if (!apiKey || !continuation) {
           const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-          const res = await fetch(watchUrl, { headers: YT_HEADERS, signal });
+          const res = await fetchWithTimeout(watchUrl, { headers: YT_HEADERS }, 15_000, signal);
           const html = await res.text();
           const parsed = parseYouTubeWatchPage(html);
           apiKey = parsed.apiKey;
@@ -643,7 +644,7 @@ export class YouTubeChannelWorker {
           firstBatch = true;
         }
 
-        const chatRes = await fetch(
+        const chatRes = await fetchWithTimeout(
           `https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
@@ -659,9 +660,10 @@ export class YouTubeChannelWorker {
                 }
               },
               continuation
-            }),
-            signal
-          }
+            })
+          },
+          15_000,
+          signal
         );
 
         if (!chatRes.ok) {

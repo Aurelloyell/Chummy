@@ -28,6 +28,7 @@ import {
   AnimationPlayState,
   AnimationPresetCategory,
   AnimationTrackKey,
+  BadgeDesignConfig,
   BubbleDesignConfig,
   BubblePaintMode,
   ChatterRoleKey,
@@ -1264,9 +1265,44 @@ function sanitizeTypography(
     fontSize: numberInRange(source.fontSize, fallback.fontSize, 8, 72, true),
     fontWeight: numberInRange(source.fontWeight, fallback.fontWeight, 100, 900, true),
     lineHeight: numberInRange(source.lineHeight, fallback.lineHeight, 0.8, 3),
+    letterSpacing: numberInRange(source.letterSpacing, fallback.letterSpacing, -0.1, 0.5),
+    textTransform: enumOr(
+      source.textTransform,
+      ['none', 'uppercase', 'lowercase', 'capitalize'] as const,
+      fallback.textTransform
+    ),
+    textAlign: enumOr(
+      source.textAlign,
+      ['left', 'center', 'right'] as const,
+      fallback.textAlign
+    ),
     textColor: sanitizeDesignColor(source.textColor, fallback.textColor),
     textOutline: booleanOr(source.textOutline, fallback.textOutline),
+    textOutlineWidth: numberInRange(source.textOutlineWidth, fallback.textOutlineWidth, 1, 8, true),
+    textOutlineColor: sanitizeDesignColor(source.textOutlineColor, fallback.textOutlineColor),
     textShadow: booleanOr(source.textShadow, fallback.textShadow),
+    textShadowColor: sanitizeDesignColor(source.textShadowColor, fallback.textShadowColor),
+    textShadowBlur: numberInRange(source.textShadowBlur, fallback.textShadowBlur, 0, 40, true),
+    textShadowOffsetX: numberInRange(
+      source.textShadowOffsetX,
+      fallback.textShadowOffsetX,
+      -20,
+      20,
+      true
+    ),
+    textShadowOffsetY: numberInRange(
+      source.textShadowOffsetY,
+      fallback.textShadowOffsetY,
+      -20,
+      20,
+      true
+    ),
+    textShadowOpacity: numberInRange(
+      source.textShadowOpacity,
+      fallback.textShadowOpacity,
+      0,
+      1
+    ),
     authorColorMode: enumOr(
       source.authorColorMode,
       ['user', 'custom'] as const,
@@ -1274,7 +1310,47 @@ function sanitizeTypography(
     ),
     authorCustomColor: sanitizeDesignColor(source.authorCustomColor, fallback.authorCustomColor),
     authorBold: booleanOr(source.authorBold, fallback.authorBold),
+    authorItalic: booleanOr(source.authorItalic, fallback.authorItalic),
+    authorUnderline: booleanOr(source.authorUnderline, fallback.authorUnderline),
+    authorScale: numberInRange(source.authorScale, fallback.authorScale, 0.7, 1.6),
     emoteScale: numberInRange(source.emoteScale, fallback.emoteScale, 0.5, 4)
+  };
+}
+
+function sanitizeBadgeDesign(raw?: Partial<BadgeDesignConfig> | null): BadgeDesignConfig {
+  const fallback = DEFAULT_OVERLAY_DESIGN.badges;
+  const source = isRecord(raw) ? raw : {};
+  return {
+    badgeScale: numberInRange(source.badgeScale, fallback.badgeScale, 0.5, 2.5),
+    badgeShape: enumOr(
+      source.badgeShape,
+      ['square', 'rounded', 'pill', 'circle'] as const,
+      fallback.badgeShape
+    ),
+    badgeTextColor: sanitizeDesignColor(source.badgeTextColor, fallback.badgeTextColor),
+    badgeBgColor: sanitizeDesignColor(source.badgeBgColor, fallback.badgeBgColor),
+    badgeBgOpacity: numberInRange(source.badgeBgOpacity, fallback.badgeBgOpacity, 0, 1),
+    badgeGap: numberInRange(source.badgeGap, fallback.badgeGap, 0, 20, true),
+    platformBadgeScale: numberInRange(
+      source.platformBadgeScale,
+      fallback.platformBadgeScale,
+      0.5,
+      2.5
+    ),
+    platformBadgeTextColor: sanitizeDesignColor(
+      source.platformBadgeTextColor,
+      fallback.platformBadgeTextColor
+    ),
+    channelTagColor: sanitizeDesignColor(source.channelTagColor, fallback.channelTagColor),
+    channelTagBgColor: sanitizeDesignColor(source.channelTagBgColor, fallback.channelTagBgColor),
+    channelTagBgOpacity: numberInRange(
+      source.channelTagBgOpacity,
+      fallback.channelTagBgOpacity,
+      0,
+      1
+    ),
+    timestampColor: sanitizeDesignColor(source.timestampColor, fallback.timestampColor),
+    timestampSize: numberInRange(source.timestampSize, fallback.timestampSize, 8, 32, true)
   };
 }
 
@@ -1308,6 +1384,7 @@ export function sanitizeOverlayDesign(
     userRules: sanitizeCustomChatterRules(source.userRules),
     bubble: sanitizeBubbleDesign(source.bubble),
     typography: sanitizeTypography(source.typography),
+    badges: sanitizeBadgeDesign(source.badges),
     vector: sanitizeVectorLayer(source.vector, DEFAULT_OVERLAY_DESIGN.vector, 0),
     vectors: sanitizeVectors(source.vectors),
     filters: {

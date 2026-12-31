@@ -6,8 +6,16 @@ import {
   sanitizePlatformBadgeLogo,
   sanitizePlatformBadgeStyle
 } from '../shared/platformBadges.js';
-import { OverlaySettings, PlatformBadgeStyle } from '../shared/types.js';
+import { OverlaySettings, PinnedChatSettings, PlatformBadgeStyle } from '../shared/types.js';
 import { slimAnimForOverlay } from '../shared/overlayWire.js';
+import {
+  DEFAULT_CHAT_FEED_LOCK_SHORTCUT,
+  DEFAULT_CHAT_FEED_SHORTCUT,
+  DEFAULT_PIN_FIND_SHORTCUT,
+  DEFAULT_PIN_LOCK_SHORTCUT,
+  normalizeShortcut,
+  resolvePinFindShortcut
+} from '../shared/shortcuts.js';
 import { buildFullOverlayCss } from './configStore.js';
 import { sanitizeCustomCss } from './security.js';
 
@@ -25,7 +33,20 @@ export interface OverlayQueryOptions {
   showAvatars?: boolean;
 }
 
-export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQueryOptions): string {
+export interface PinnedOverlayExtras {
+  settings: PinnedChatSettings;
+  css: string;
+  shell: 'browser' | 'tauri';
+  feedShortcut?: string;
+  feedLockShortcut?: string;
+}
+
+export function renderOverlayHtml(
+  settings: OverlaySettings,
+  query: OverlayQueryOptions,
+  extras?: { pinned?: PinnedOverlayExtras }
+): string {
+  const pinned = extras?.pinned;
   const direction = query.direction ?? settings.direction;
   const maxMessages = query.maxMessages ?? settings.maxMessages;
   const fadeSeconds = query.fadeSeconds ?? settings.fadeSeconds;
@@ -83,17 +104,60 @@ export function renderOverlayHtml(settings: OverlaySettings, query: OverlayQuery
     hasQueryChannel: query.showChannelTag !== undefined,
     hasQueryBadges: query.showBadges !== undefined,
     hasQueryTime: query.showTimestamps !== undefined,
-    hasQueryAvatars: query.showAvatars !== undefined
+    hasQueryAvatars: query.showAvatars !== undefined,
+    pinMode: Boolean(pinned),
+    pin: pinned?.settings ?? null,
+    pinShell: pinned?.shell ?? null,
+    pinShortcut: pinned ? normalizeShortcut(pinned.settings.shortcut) : null,
+    pinLockShortcut: pinned
+      ? normalizeShortcut(pinned.settings.lockShortcut, DEFAULT_PIN_LOCK_SHORTCUT)
+      : null,
+    pinFindShortcut: pinned
+      ? resolvePinFindShortcut(pinned.settings, pinned.feedShortcut)
+      : null,
+    feedShortcut: pinned
+      ? normalizeShortcut(pinned.feedShortcut, DEFAULT_CHAT_FEED_SHORTCUT)
+      : null,
+    feedLockShortcut: pinned
+      ? normalizeShortcut(pinned.feedLockShortcut, DEFAULT_CHAT_FEED_LOCK_SHORTCUT)
+      : null
   }).replace(/</g, '\\u003c');
 
   const compiledAndCustomCss = sanitizeCustomCss(buildFullOverlayCss(settings));
+  const bodyClassName = pinned
+    ? `chummy-pin-page${pinned.settings.seamless ? ' pin-seamless' : ''}${
+        pinned.settings.locked ? ' pin-locked' : ''
+      }${pinned.shell === 'tauri' ? ' pin-tauri' : ''}`
+    : '';
+  const pinCssTag = pinned
+    ? `<style id="chummy-pin-css">\n${pinned.css}\n</style>`
+    : '';
+  const pinHandles = pinned
+    ? `<div class="chummy-pin-handles" aria-hidden="true">
+  <span class="chummy-pin-handle" data-pin-resize="NorthWest" title="Resize pinned chat"></span>
+  <span class="chummy-pin-handle" data-pin-resize="NorthEast" title="Resize pinned chat"></span>
+  <span class="chummy-pin-handle" data-pin-resize="SouthWest" title="Resize pinned chat"></span>
+  <span class="chummy-pin-handle" data-pin-resize="SouthEast" title="Resize pinned chat"></span>
+</div>`
+    : '';
+  const tauriChrome =
+    pinned?.shell === 'tauri'
+      ? `<div class="chummy-tauri-bar" id="chummy-tauri-bar">
+  <span class="chummy-tauri-grip" data-pin-drag="true" title="${pinned.settings.locked ? 'Position locked' : 'Drag to move'}"></span>
+  <span class="chummy-tauri-actions">
+    <button type="button" data-pin-action="toggle-lock" aria-pressed="${pinned.settings.locked ? 'true' : 'false'}" title="Lock position and size (${normalizeShortcut(pinned.settings.lockShortcut, DEFAULT_PIN_LOCK_SHORTCUT).split('+').join(' + ')})" aria-label="${pinned.settings.locked ? 'Unlock pinned chat' : 'Lock pinned chat'}">${pinned.settings.locked ? 'LOCKED' : 'LOCK'}</button>
+    <button type="button" data-pin-action="toggle-top" class="is-active" aria-pressed="true" title="Always on top: on" aria-label="Always on top: on">TOP</button>
+    <button type="button" data-pin-action="close" title="Close pinned chat" aria-label="Close pinned chat">×</button>
+  </span>
+</div>`
+      : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Chummy OBS Chat Overlay</title>
+<title>${pinned ? 'Chummy Pinned Chat' : 'Chummy OBS Chat Overlay'}</title>
 <style>
 :root {
   --chummy-font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
@@ -314,8 +378,11 @@ html, body {
 <style id="chummy-server-custom-css">
 ${compiledAndCustomCss}
 </style>
+${pinCssTag}
 </head>
-<body>
+<body${pinned ? ` class="${bodyClassName}"` : ''}>
+  ${tauriChrome}
+  ${pinHandles}
   <div id="chummy-overlay" class="chummy-overlay" data-direction="${direction}" role="log" aria-live="polite"></div>
   <div id="chummy-overlay-ornaments" class="chummy-overlay-ornaments" aria-hidden="true"></div>
   <script>
@@ -328,6 +395,15 @@ ${compiledAndCustomCss}
     const messageNodes = new Map();
     let appliedStructureSignature = null;
     let appliedChannelSignature = '';
+    let pinAutoScroll = true;
+    let appliedPinLocked = null;
+    let appliedPinShortcuts = '';
+    let pinRevealTimer = 0;
+    if (CONFIG.pinMode) {
+      root.addEventListener('scroll', function () {
+        pinAutoScroll = root.scrollHeight - root.scrollTop - root.clientHeight < 48;
+      });
+    }
     const PLATFORM_LOGOS = {
       youtube: '<svg class="chummy-platform-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.6V8.4L15.8 12l-6.2 3.6Z"/></svg>',
       twitch: '<svg class="chummy-platform-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.3 2 2 6.5V20h5v3h3l3-3h4.5L22 15.5V2H4.3Zm15.7 12.5-3.5 3.5H12l-3 3v-3H5V4h15v10.5ZM10 8h2v6h-2V8Zm5 0h2v6h-2V8Z"/></svg>'
@@ -444,19 +520,22 @@ ${compiledAndCustomCss}
     }
 
     function shouldIncludeMessage(msg) {
+      const isTest = String(msg.id || '').indexOf('test:') === 0;
       const ch = channelMap.get(msg.channelId);
       if (ch) {
-        if (!ch.enabled) return false;
+        if (!isTest && !ch.enabled) return false;
         if (CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
           if (!CONFIG.channelsFilter.includes(ch.id) && !CONFIG.channelsFilter.includes(ch.handleOrLogin)) {
             return false;
           }
-        } else if (CONFIG.mode === 'live') {
-          if (!ch.liveState || !ch.liveState.isLive) return false;
-        } else if (CONFIG.mode !== 'all') {
-          if (!ch.selected) return false;
+        } else if (!isTest) {
+          if (CONFIG.mode === 'live') {
+            if (!ch.liveState || !ch.liveState.isLive) return false;
+          } else if (CONFIG.mode !== 'all') {
+            if (!ch.selected) return false;
+          }
         }
-      } else if (CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
+      } else if (!isTest && CONFIG.channelsFilter && CONFIG.channelsFilter.length > 0) {
         if (!CONFIG.channelsFilter.includes(msg.channelId)) return false;
       }
 
@@ -911,6 +990,11 @@ ${compiledAndCustomCss}
         }
         scheduleExit(msg.id, entry);
       });
+      if (CONFIG.pinMode) {
+        requestAnimationFrame(function () {
+          if (pinAutoScroll) root.scrollTop = root.scrollHeight;
+        });
+      }
     }
 
     function appendMessage(msg) {
@@ -951,6 +1035,11 @@ ${compiledAndCustomCss}
       }
 
       scheduleExit(msg.id, entry);
+      if (CONFIG.pinMode) {
+        requestAnimationFrame(function () {
+          if (pinAutoScroll) root.scrollTop = root.scrollHeight;
+        });
+      }
     }
 
     function applyDelete(evt) {
@@ -960,27 +1049,29 @@ ${compiledAndCustomCss}
         if (
           evt.clearAll ||
           (evt.messageId && m.id === evt.messageId) ||
+          (evt.authorId && m.authorId && m.authorId === evt.authorId) ||
           (evt.authorName && m.author.toLowerCase() === evt.authorName.toLowerCase())
         ) {
           messageBuffer.splice(i, 1);
         }
       }
-      if (evt.messageId && messageNodes.has(evt.messageId)) {
-        const entry = messageNodes.get(evt.messageId);
+      for (const [id, entry] of messageNodes.entries()) {
+        const nodeChannel = entry.channelId;
+        const nodeAuthorId = entry.msg && entry.msg.authorId;
+        const channelMatches = nodeChannel === evt.channelId;
+        const messageMatches = Boolean(evt.messageId && id === evt.messageId);
+        const authorMatches =
+          channelMatches &&
+          ((evt.authorId && nodeAuthorId && nodeAuthorId === evt.authorId) ||
+            (evt.authorName &&
+              entry.author.toLowerCase() === evt.authorName.toLowerCase()));
+        if (!messageMatches && !(channelMatches && (evt.clearAll || authorMatches))) {
+          continue;
+        }
         if (entry.stayTimer) clearTimeout(entry.stayTimer);
         if (entry.exitTimer) clearTimeout(entry.exitTimer);
         entry.node.remove();
-        messageNodes.delete(evt.messageId);
-        return;
-      }
-      for (const [id, entry] of messageNodes.entries()) {
-        if (entry.channelId !== evt.channelId) continue;
-        if (evt.clearAll || (evt.authorName && entry.author.toLowerCase() === evt.authorName.toLowerCase())) {
-          if (entry.stayTimer) clearTimeout(entry.stayTimer);
-          if (entry.exitTimer) clearTimeout(entry.exitTimer);
-          entry.node.remove();
-          messageNodes.delete(id);
-        }
+        messageNodes.delete(id);
       }
     }
 
@@ -1101,6 +1192,298 @@ ${compiledAndCustomCss}
       }
     }
 
+    function pinIsLocked() {
+      return Boolean(
+        document.body.classList.contains('pin-locked') ||
+          (CONFIG.pin && CONFIG.pin.locked)
+      );
+    }
+
+    function syncPinLockUi() {
+      const locked = Boolean(CONFIG.pin && CONFIG.pin.locked);
+      const lockButton = document.querySelector('[data-pin-action="toggle-lock"]');
+      if (lockButton) {
+        const shortcutLabel = String(CONFIG.pinLockShortcut || 'Ctrl+Alt+L')
+          .split('+')
+          .map(function (part) { return part.trim(); })
+          .join(' + ');
+        lockButton.classList.toggle('is-active', locked);
+        lockButton.setAttribute('aria-pressed', String(locked));
+        lockButton.textContent = locked ? 'LOCKED' : 'LOCK';
+        lockButton.title =
+          (locked ? 'Unlock' : 'Lock') + ' position and size (' + shortcutLabel + ')';
+        lockButton.setAttribute(
+          'aria-label',
+          locked ? 'Unlock pinned chat' : 'Lock pinned chat'
+        );
+      }
+      const grip = document.querySelector('[data-pin-drag="true"]');
+      if (grip) grip.title = locked ? 'Position locked' : 'Drag to move';
+    }
+
+    function applyPinLockState(locked, forceTauriSync) {
+      const next = Boolean(locked);
+      if (CONFIG.pin) CONFIG.pin.locked = next;
+      document.body.classList.toggle('pin-locked', next);
+      syncPinLockUi();
+      if (CONFIG.pinShell === 'tauri' && (forceTauriSync || appliedPinLocked !== next)) {
+        appliedPinLocked = next;
+        invokeTauri('set_pin_locked', { locked: next }).catch(function () {});
+      }
+    }
+
+    function applyPinSettings(pinnedChat, pinCss, pinCssTransparent) {
+      if (!CONFIG.pinMode) return;
+      if (pinnedChat) {
+        const previousPin = CONFIG.pin || {};
+        const sizeChanged =
+          CONFIG.pin &&
+          (Number(previousPin.width) !== Number(pinnedChat.width) ||
+            Number(previousPin.height) !== Number(pinnedChat.height));
+        CONFIG.pin = pinnedChat;
+        if (pinnedChat.shortcut) CONFIG.pinShortcut = pinnedChat.shortcut;
+        if (pinnedChat.lockShortcut) CONFIG.pinLockShortcut = pinnedChat.lockShortcut;
+        if (pinnedChat.findUsesFeedShortcut) {
+          CONFIG.pinFindShortcut = CONFIG.feedShortcut || '${DEFAULT_CHAT_FEED_SHORTCUT}';
+        } else {
+          CONFIG.pinFindShortcut =
+            pinnedChat.findShortcut || CONFIG.pinFindShortcut || '${DEFAULT_PIN_FIND_SHORTCUT}';
+        }
+        document.body.classList.toggle('pin-seamless', Boolean(pinnedChat.seamless));
+        applyPinLockState(Boolean(pinnedChat.locked), false);
+        const shortcutKey =
+          String(CONFIG.pinShortcut || '') +
+          '|' +
+          String(CONFIG.pinLockShortcut || '') +
+          '|' +
+          String(CONFIG.pinFindShortcut || '') +
+          '|' +
+          String(CONFIG.feedShortcut || '') +
+          '|' +
+          String(CONFIG.feedLockShortcut || '');
+        if (CONFIG.pinShell === 'tauri' && shortcutKey !== appliedPinShortcuts) {
+          appliedPinShortcuts = shortcutKey;
+          invokeTauri('apply_shortcut', {
+            shortcut: CONFIG.pinShortcut,
+            lockShortcut: CONFIG.pinLockShortcut,
+            findShortcut: CONFIG.pinFindShortcut,
+            feedShortcut: CONFIG.feedShortcut,
+            feedLockShortcut: CONFIG.feedLockShortcut
+          }).catch(function () {});
+        }
+        if (sizeChanged && CONFIG.pinShell === 'tauri') {
+          invokeTauri('set_window_size', {
+            width: Number(pinnedChat.width),
+            height: Number(pinnedChat.height)
+          }).catch(function () {});
+        }
+      }
+      const css = CONFIG.pinShell === 'tauri' ? pinCssTransparent : pinCss;
+      if (typeof css === 'string') {
+        const styleEl = document.getElementById('chummy-pin-css');
+        if (styleEl && styleEl.textContent !== css) styleEl.textContent = css;
+      }
+    }
+
+    function setPinLockedPersist(nextLocked) {
+      const previous = Boolean(CONFIG.pin && CONFIG.pin.locked);
+      const next = Boolean(nextLocked);
+      if (previous === next) return;
+      applyPinLockState(next, true);
+      fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pinnedChat: { locked: next } })
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error('Could not save pin lock state');
+        })
+        .catch(function () {
+          applyPinLockState(previous, true);
+        });
+    }
+
+    function togglePinLock() {
+      setPinLockedPersist(!Boolean(CONFIG.pin && CONFIG.pin.locked));
+    }
+
+    function startBrowserPinResize(startEvent, direction) {
+      const targetWindow =
+        window.parent && window.parent !== window ? window.parent : window;
+      const startX = startEvent.screenX;
+      const startY = startEvent.screenY;
+      let startWidth = 420;
+      let startHeight = 520;
+      try {
+        startWidth = Number(targetWindow.outerWidth) || Number(window.outerWidth) || 420;
+        startHeight = Number(targetWindow.outerHeight) || Number(window.outerHeight) || 520;
+      } catch (err) {}
+      function onMove(moveEvent) {
+        if (pinIsLocked()) {
+          cleanup();
+          return;
+        }
+        const dx = moveEvent.screenX - startX;
+        const dy = moveEvent.screenY - startY;
+        let width = startWidth;
+        let height = startHeight;
+        if (direction.indexOf('East') !== -1) width = startWidth + dx;
+        if (direction.indexOf('West') !== -1) width = startWidth - dx;
+        if (direction.indexOf('South') !== -1) height = startHeight + dy;
+        if (direction.indexOf('North') !== -1) height = startHeight - dy;
+        try {
+          targetWindow.resizeTo(
+            Math.max(240, Math.round(width)),
+            Math.max(240, Math.round(height))
+          );
+        } catch (err) {}
+      }
+      function cleanup() {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', cleanup);
+      }
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', cleanup);
+    }
+
+    function pinShortcutMatches(event, shortcut) {
+      if (!shortcut) return false;
+      const parts = String(shortcut)
+        .split('+')
+        .map(function (part) { return part.trim().toLowerCase(); });
+      let eventKey = String(event.key || '').toLowerCase();
+      if (eventKey === ' ') eventKey = 'space';
+      if (eventKey === 'esc') eventKey = 'escape';
+      return (
+        eventKey === parts[parts.length - 1] &&
+        event.ctrlKey === (parts.indexOf('ctrl') !== -1) &&
+        event.altKey === (parts.indexOf('alt') !== -1) &&
+        event.shiftKey === (parts.indexOf('shift') !== -1) &&
+        event.metaKey === (parts.indexOf('meta') !== -1)
+      );
+    }
+
+    window.chummyPinReveal = function () {
+      document.body.classList.add('chummy-pin-reveal');
+      window.clearTimeout(pinRevealTimer);
+      pinRevealTimer = window.setTimeout(function () {
+        document.body.classList.remove('chummy-pin-reveal');
+      }, 2200);
+      pinAutoScroll = true;
+      if (root) root.scrollTop = root.scrollHeight;
+      try { window.focus(); } catch (err) {}
+    };
+
+    function invokeTauri(command, args) {
+      if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+        return window.__TAURI_INTERNALS__.invoke(command, args || {});
+      }
+      return Promise.reject(new Error('Tauri unavailable'));
+    }
+
+    function closePinnedWindow() {
+      if (CONFIG.pinShell === 'tauri') {
+        invokeTauri('close_window').catch(function () {
+          try { window.close(); } catch (err) {}
+        });
+        return;
+      }
+      try {
+        if (window.opener && window.opener !== window) {
+          window.opener.postMessage({ type: 'chummy_pin_close' }, window.location.origin);
+        }
+      } catch (err) {}
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.close();
+          return;
+        }
+      } catch (err) {}
+      try { window.close(); } catch (err) {}
+    }
+
+    function initPinChrome() {
+      if (!CONFIG.pinMode) return;
+      syncPinLockUi();
+      window.addEventListener('keydown', function (event) {
+        if (event.defaultPrevented || event.repeat) return;
+        if (event.key === 'Escape' || pinShortcutMatches(event, CONFIG.pinShortcut)) {
+          event.preventDefault();
+          closePinnedWindow();
+          return;
+        }
+        if (pinShortcutMatches(event, CONFIG.pinLockShortcut)) {
+          event.preventDefault();
+          togglePinLock();
+          return;
+        }
+        if (pinShortcutMatches(event, CONFIG.pinFindShortcut)) {
+          event.preventDefault();
+          window.chummyPinReveal();
+        }
+      });
+      const bar = document.getElementById('chummy-tauri-bar');
+      if (bar) {
+        const grip = bar.querySelector('[data-pin-drag="true"]');
+        if (grip) {
+          grip.addEventListener('mousedown', function (event) {
+            if (event.button !== 0 || pinIsLocked()) return;
+            event.preventDefault();
+            invokeTauri('start_dragging').catch(function () {});
+          });
+        }
+        const closeButton = bar.querySelector('[data-pin-action="close"]');
+        if (closeButton) {
+          closeButton.addEventListener('mousedown', function (event) {
+            event.stopPropagation();
+          });
+          closeButton.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            closePinnedWindow();
+          });
+        }
+        const lockButton = bar.querySelector('[data-pin-action="toggle-lock"]');
+        if (lockButton) {
+          lockButton.addEventListener('click', function () {
+            togglePinLock();
+          });
+        }
+        const pinButton = bar.querySelector('[data-pin-action="toggle-top"]');
+        if (pinButton) {
+          pinButton.addEventListener('click', function () {
+            invokeTauri('toggle_pin')
+              .then(function (isOn) {
+                const on = Boolean(isOn);
+                pinButton.classList.toggle('is-active', on);
+                pinButton.setAttribute('aria-pressed', String(on));
+                pinButton.title = on ? 'Always on top: on' : 'Always on top: off';
+                pinButton.setAttribute(
+                  'aria-label',
+                  on ? 'Always on top: on' : 'Always on top: off'
+                );
+              })
+              .catch(function () {});
+          });
+        }
+      }
+      const handles = document.querySelectorAll('[data-pin-resize]');
+      Array.prototype.forEach.call(handles, function (handle) {
+        handle.addEventListener('mousedown', function (event) {
+          if (event.button !== 0 || pinIsLocked()) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const direction = handle.getAttribute('data-pin-resize') || '';
+          if (!direction) return;
+          if (CONFIG.pinShell === 'tauri') {
+            invokeTauri('start_resize_dragging', { direction: direction }).catch(function () {});
+          } else {
+            startBrowserPinResize(event, direction);
+          }
+        });
+      });
+    }
+
     window.addEventListener('message', function (ev) {
       if (ev.origin !== window.location.origin) return;
       if (!ev.data) return;
@@ -1115,6 +1498,8 @@ ${compiledAndCustomCss}
             triggerNodeExit(pair[0], pair[1]);
           }, idx * 70);
         });
+      } else if (ev.data.type === 'chummy_pin_reveal') {
+        if (window.chummyPinReveal) window.chummyPinReveal();
       }
     });
 
@@ -1133,6 +1518,7 @@ ${compiledAndCustomCss}
             for (const m of evt.data.messages || []) {
               messageBuffer.push(m);
             }
+            applyPinSettings(evt.data.settings.pinnedChat, evt.pinCss, evt.pinCssTransparent);
             applyOverlayUpdate(evt.data.settings.overlay, undefined, true);
           } else if (evt.type === 'channel_upsert') {
             channelMap.set(evt.channel.id, evt.channel);
@@ -1149,6 +1535,23 @@ ${compiledAndCustomCss}
               renderBuffer();
             }
           } else if (evt.type === 'settings_update') {
+            if (
+              evt.settings.chatFeedPopup &&
+              typeof evt.settings.chatFeedPopup.shortcut === 'string'
+            ) {
+              CONFIG.feedShortcut = evt.settings.chatFeedPopup.shortcut;
+            }
+            if (
+              evt.settings.chatFeedPopup &&
+              typeof evt.settings.chatFeedPopup.lockShortcut === 'string'
+            ) {
+              CONFIG.feedLockShortcut = evt.settings.chatFeedPopup.lockShortcut;
+            }
+            applyPinSettings(
+              evt.settings.pinnedChat,
+              evt.pinCss,
+              evt.pinCssTransparent
+            );
             if (typeof evt.css === 'string') {
               applyOverlayUpdate(evt.settings.overlay, evt.css);
             } else {
@@ -1161,6 +1564,21 @@ ${compiledAndCustomCss}
                 .catch(function () {
                   applyOverlayUpdate(evt.settings.overlay);
                 });
+            }
+          } else if (evt.type === 'pinned_preview') {
+            applyPinSettings(evt.pinnedChat, evt.pinCss, evt.pinCssTransparent);
+          } else if (evt.type === 'feed_preview') {
+            if (evt.chatFeedPopup && typeof evt.chatFeedPopup.shortcut === 'string') {
+              CONFIG.feedShortcut = evt.chatFeedPopup.shortcut;
+            }
+            if (
+              evt.chatFeedPopup &&
+              typeof evt.chatFeedPopup.lockShortcut === 'string'
+            ) {
+              CONFIG.feedLockShortcut = evt.chatFeedPopup.lockShortcut;
+            }
+            if (CONFIG.pin) {
+              applyPinSettings(CONFIG.pin, undefined, undefined);
             }
           } else if (evt.type === 'chat_message') {
             appendMessage(evt.message);
@@ -1183,7 +1601,15 @@ ${compiledAndCustomCss}
       };
     }
 
+    initPinChrome();
     connect();
+    if (
+      CONFIG.pinMode &&
+      /[?&]reveal=1(?:&|$)/.test(location.search) &&
+      window.chummyPinReveal
+    ) {
+      window.chummyPinReveal();
+    }
   })();
   </script>
 </body>

@@ -8,6 +8,8 @@ import {
 import { compileOverlayDesignCss } from '../src/shared/overlayCssCompiler.js';
 import { DEFAULT_OVERLAY_DESIGN } from '../src/shared/overlayPresets.js';
 import { sanitizeOverlayDesign, sanitizeVectors } from '../src/shared/overlaySanitize.js';
+import { toOverlayWireSettings } from '../src/shared/overlayWire.js';
+import { DEFAULT_SETTINGS } from '../src/server/configStore.js';
 import { VectorLayerConfig } from '../src/shared/types.js';
 
 describe('Overlay customization sanitizer', () => {
@@ -100,6 +102,97 @@ describe('Overlay customization sanitizer', () => {
     expect(sanitizeVectors(many)).toHaveLength(8);
     expect(sanitizeVectors('nope')).toEqual([]);
   });
+
+  it('clamps extended typography and badge customization fields safely', () => {
+    const raw: any = {
+      ...DEFAULT_OVERLAY_DESIGN,
+      typography: {
+        ...DEFAULT_OVERLAY_DESIGN.typography,
+        fontWeight: 50,
+        lineHeight: 99,
+        letterSpacing: 4,
+        textTransform: 'sideways',
+        textAlign: 'justify',
+        textOutlineWidth: 99,
+        textOutlineColor: 'red; background:url(x)',
+        textShadowColor: '#ABCDEF',
+        textShadowBlur: 999,
+        textShadowOffsetX: -999,
+        textShadowOffsetY: 999,
+        textShadowOpacity: 4,
+        authorItalic: true,
+        authorUnderline: true,
+        authorScale: 9
+      },
+      badges: {
+        ...DEFAULT_OVERLAY_DESIGN.badges,
+        badgeScale: 9,
+        badgeShape: 'hexagon',
+        badgeTextColor: 'not-a-color',
+        badgeBgColor: '#112233',
+        badgeBgOpacity: -1,
+        badgeGap: 999,
+        platformBadgeScale: 0.1,
+        platformBadgeTextColor: 'javascript:alert(1)',
+        channelTagColor: '#00FF00',
+        channelTagBgColor: '#000000',
+        channelTagBgOpacity: 3,
+        timestampColor: '#FF00FF',
+        timestampSize: 999
+      }
+    };
+
+    const design = sanitizeOverlayDesign(raw);
+    expect(design.typography.fontWeight).toBe(100);
+    expect(design.typography.lineHeight).toBe(3);
+    expect(design.typography.letterSpacing).toBe(0.5);
+    expect(design.typography.textTransform).toBe('none');
+    expect(design.typography.textAlign).toBe('left');
+    expect(design.typography.textOutlineWidth).toBe(8);
+    expect(design.typography.textOutlineColor).toBe('#000000');
+    expect(design.typography.textShadowColor).toBe('#abcdef');
+    expect(design.typography.textShadowBlur).toBe(40);
+    expect(design.typography.textShadowOffsetX).toBe(-20);
+    expect(design.typography.textShadowOffsetY).toBe(20);
+    expect(design.typography.textShadowOpacity).toBe(1);
+    expect(design.typography.authorItalic).toBe(true);
+    expect(design.typography.authorUnderline).toBe(true);
+    expect(design.typography.authorScale).toBe(1.6);
+
+    expect(design.badges.badgeScale).toBe(2.5);
+    expect(design.badges.badgeShape).toBe('rounded');
+    expect(design.badges.badgeTextColor).toBe('#f3f4f6');
+    expect(design.badges.badgeBgColor).toBe('#112233');
+    expect(design.badges.badgeBgOpacity).toBe(0);
+    expect(design.badges.badgeGap).toBe(20);
+    expect(design.badges.platformBadgeScale).toBe(0.5);
+    expect(design.badges.platformBadgeTextColor).toBe('#ffffff');
+    expect(design.badges.channelTagColor).toBe('#00ff00');
+    expect(design.badges.channelTagBgColor).toBe('#000000');
+    expect(design.badges.channelTagBgOpacity).toBe(1);
+    expect(design.badges.timestampColor).toBe('#ff00ff');
+    expect(design.badges.timestampSize).toBe(32);
+  });
+
+  it('defaults missing badge/typography fields and carries badges in overlay wire settings', () => {
+    const legacy: any = structuredClone(DEFAULT_OVERLAY_DESIGN);
+    delete legacy.badges;
+    delete legacy.typography.letterSpacing;
+    delete legacy.typography.textShadowOffsetX;
+    const sanitized = sanitizeOverlayDesign(legacy);
+    expect(sanitized.badges).toEqual(DEFAULT_OVERLAY_DESIGN.badges);
+    expect(sanitized.typography.letterSpacing).toBe(0);
+    expect(sanitized.typography.textShadowOffsetX).toBe(0);
+
+    const overlay = structuredClone(DEFAULT_SETTINGS.overlay);
+    overlay.design.badges = {
+      ...overlay.design.badges,
+      badgeShape: 'pill',
+      badgeScale: 1.6
+    };
+    const wire = toOverlayWireSettings(overlay);
+    expect(wire.design.badges).toEqual(overlay.design.badges);
+  });
 });
 
 describe('Overlay CSS compiler customization layers', () => {
@@ -186,6 +279,94 @@ describe('Overlay CSS compiler customization layers', () => {
     expect(css).toContain('chummy-text-rainbow 3s linear infinite;');
     expect(css).toContain('linear-gradient(90deg, rgba(17, 17, 17,');
     expect(css).toContain('chummy-border-flow 4s linear infinite');
+  });
+
+  it('compiles extended typography, outline, shadow, author, and badge styling', () => {
+    const css = compileOverlayDesignCss({
+      ...DEFAULT_OVERLAY_DESIGN,
+      bubble: {
+        ...DEFAULT_OVERLAY_DESIGN.bubble,
+        layoutMode: 'split-pill',
+        metaBubbleTextColor: '#f8fafc'
+      },
+      typography: {
+        ...DEFAULT_OVERLAY_DESIGN.typography,
+        fontWeight: 800,
+        lineHeight: 1.75,
+        letterSpacing: 0.08,
+        textTransform: 'uppercase',
+        textAlign: 'center',
+        textOutline: true,
+        textOutlineWidth: 2,
+        textOutlineColor: '#112233',
+        textShadow: true,
+        textShadowColor: '#445566',
+        textShadowBlur: 10,
+        textShadowOffsetX: 3,
+        textShadowOffsetY: 4,
+        textShadowOpacity: 0.5,
+        authorItalic: true,
+        authorUnderline: true,
+        authorScale: 1.25
+      },
+      badges: {
+        badgeScale: 1.5,
+        badgeShape: 'pill',
+        badgeTextColor: '#fedcba',
+        badgeBgColor: '#123456',
+        badgeBgOpacity: 0.4,
+        badgeGap: 8,
+        platformBadgeScale: 1.4,
+        platformBadgeTextColor: '#ffaa00',
+        channelTagColor: '#00aaff',
+        channelTagBgColor: '#222222',
+        channelTagBgOpacity: 0.25,
+        timestampColor: '#abcdef',
+        timestampSize: 14
+      }
+    });
+
+    expect(css).toContain('font-weight: 800;');
+    expect(css).toContain('line-height: 1.75;');
+    expect(css).toContain('letter-spacing: 0.08em;');
+    expect(css).toContain('text-transform: uppercase;');
+    expect(css).toContain('text-align: center;');
+    expect(css).toContain('-2px -2px 0 #112233');
+    expect(css).toContain('0 2px 0 #112233');
+    expect(css).toContain('3px 4px 10px rgba(68, 85, 102, 0.50)');
+    expect(css).toContain('.chummy-author {\n  font-weight: 700;\n  font-size: 1.25em;\n  font-style: italic;\n  text-decoration: underline;');
+    expect(css).toContain('.chummy-badges {\n  gap: 8px;');
+    expect(css).toContain(
+      '.chummy-badge {\n  font-size: 15.0px;\n  padding: 1.5px 6.0px;\n  border-radius: 999px;\n  background: rgba(18, 52, 86, 0.40);\n  color: #fedcba;'
+    );
+    expect(css).toContain(
+      '.chummy-badge-img {\n  width: 22.5px;\n  height: 22.5px;\n  border-radius: 999px;'
+    );
+    expect(css).toContain('.chummy-role-tag {\n  border-radius: 999px;');
+    expect(css).toContain('.chummy-platform-badge {\n  font-size: 14.0px;\n  color: #ffaa00;');
+    expect(css).toContain('width: 18.2px;\n  height: 18.2px;');
+    expect(css).toContain(
+      '.chummy-channel-tag,\n.chummy-meta .chummy-channel-tag {\n  color: #00aaff;\n  background: rgba(34, 34, 34, 0.25);'
+    );
+    expect(css).toContain(
+      '.chummy-timestamp,\n.chummy-meta .chummy-timestamp {\n  color: #abcdef;\n  font-size: 14px;'
+    );
+  });
+
+  it('uses a circular image radius and square text corner radii independently', () => {
+    const circle = compileOverlayDesignCss({
+      ...DEFAULT_OVERLAY_DESIGN,
+      badges: { ...DEFAULT_OVERLAY_DESIGN.badges, badgeShape: 'circle' }
+    });
+    expect(circle).toContain('.chummy-badge-img {\n  width: 15.0px;\n  height: 15.0px;\n  border-radius: 50%;');
+    expect(circle).toContain('.chummy-badge {\n  font-size: 10.0px;\n  padding: 1.0px 4.0px;\n  border-radius: 999px;');
+
+    const square = compileOverlayDesignCss({
+      ...DEFAULT_OVERLAY_DESIGN,
+      badges: { ...DEFAULT_OVERLAY_DESIGN.badges, badgeShape: 'square' }
+    });
+    expect(square).toContain('.chummy-badge {\n  font-size: 10.0px;\n  padding: 1.0px 4.0px;\n  border-radius: 0px;');
+    expect(square).toContain('.chummy-role-tag {\n  border-radius: 0px;');
   });
 
   it('renders multiple vector ornaments as spans while keeping the legacy pseudo-element path', () => {

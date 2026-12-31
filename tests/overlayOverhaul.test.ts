@@ -20,7 +20,6 @@ import {
   parseOverlayPresetFile
 } from '../src/client/components/overlay/overlayPresetFile.js';
 import { MAX_RENDERED_CHAT_ROWS } from '../src/client/components/CombinedChatFeed.js';
-import { MAX_RENDERED_PINNED_ROWS } from '../src/client/components/PinnedChatView.js';
 
 const customRule = {
   ...createCustomChatterRule({
@@ -246,6 +245,53 @@ describe('In and Out Animations overhaul', () => {
     expect(source).not.toContain('metaBubbleEnabled: e.target.checked');
     expect(source).not.toContain('pill switch is on');
   });
+
+  it('exposes Type & Badges typography and badge controls wired to the studio', async () => {
+    const panel = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/TypographyAndEventsPanel.tsx'),
+      'utf8'
+    );
+    const studio = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/ObsOverlayStudio.tsx'),
+      'utf8'
+    );
+    const controls = [
+      'fontWeight',
+      'lineHeight',
+      'letterSpacing',
+      'textTransform',
+      'textAlign',
+      'textOutlineWidth',
+      'textOutlineColor',
+      'textShadowColor',
+      'textShadowBlur',
+      'textShadowOffsetX',
+      'textShadowOffsetY',
+      'textShadowOpacity',
+      'authorItalic',
+      'authorUnderline',
+      'authorScale',
+      'badgeScale',
+      'badgeShape',
+      'badgeTextColor',
+      'badgeBgColor',
+      'badgeBgOpacity',
+      'badgeGap',
+      'platformBadgeScale',
+      'platformBadgeTextColor',
+      'channelTagColor',
+      'channelTagBgColor',
+      'channelTagBgOpacity',
+      'timestampColor',
+      'timestampSize'
+    ];
+    for (const control of controls) {
+      expect(panel).toContain(control);
+    }
+    expect(panel).toContain('onUpdateBadges');
+    expect(studio).toContain('updateBadgesPatch');
+    expect(studio).toContain('onUpdateBadges={updateBadgesPatch}');
+  });
 });
 
 describe('Memory and performance safeguards', () => {
@@ -278,9 +324,8 @@ describe('Memory and performance safeguards', () => {
 
   it('caps rendered chat rows below the configurable message buffer', () => {
     expect(MAX_RENDERED_CHAT_ROWS).toBeLessThanOrEqual(150);
-    expect(MAX_RENDERED_PINNED_ROWS).toBeLessThanOrEqual(100);
     expect(MAX_RENDERED_CHAT_ROWS).toBeGreaterThanOrEqual(50);
-  });
+  });   
 
   it('keeps the hub message buffer bounded', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'chummy-memory-'));

@@ -14,6 +14,7 @@ import {
   AnimationElementKey,
   AnimationTrackKey,
   AppSettings,
+  BadgeDesignConfig,
   BubbleDesignConfig,
   ChannelConfig,
   ChatMessage,
@@ -268,6 +269,12 @@ const ObsOverlayStudioInner: React.FC<ObsOverlayStudioProps> = ({
   function updateTypographyPatch(patch: Partial<TypographyDesignConfig>) {
     updateDesignPatch({
       typography: { ...draftRef.current.design.typography, ...patch }
+    });
+  }
+
+  function updateBadgesPatch(patch: Partial<BadgeDesignConfig>) {
+    updateDesignPatch({
+      badges: { ...draftRef.current.design.badges, ...patch }
     });
   }
 
@@ -749,6 +756,7 @@ const ObsOverlayStudioInner: React.FC<ObsOverlayStudioProps> = ({
             onUpdateOverlay={updateOverlayPatch}
             onUpdateDesign={updateDesignPatch}
             onUpdateTypography={updateTypographyPatch}
+            onUpdateBadges={updateBadgesPatch}
           />
         )}
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeAppSettings } from '../src/server/configStore.js';
 import { renderOverlayHtml } from '../src/server/overlayHtml.js';
 import {
+  DEFAULT_CHAT_FEED_POPUP,
   DEFAULT_HUB_THEME,
   DEFAULT_PINNED_CHAT,
   HUB_THEME_PRESETS,
@@ -9,6 +10,7 @@ import {
   hubThemeCssVariables,
   isLightHubTheme,
   pinnedChatBackdrop,
+  sanitizeChatFeedPopup,
   sanitizeHubTheme,
   sanitizePinnedChat
 } from '../src/shared/appearancePresets.js';
@@ -18,10 +20,15 @@ import {
   resolveBadgeIcon
 } from '../src/shared/badgeIcons.js';
 import {
+  DEFAULT_CHAT_FEED_LOCK_SHORTCUT,
+  DEFAULT_CHAT_FEED_SHORTCUT,
+  DEFAULT_PIN_FIND_SHORTCUT,
+  DEFAULT_PIN_LOCK_SHORTCUT,
   DEFAULT_PIN_SHORTCUT,
   eventMatchesShortcut,
   formatShortcut,
   normalizeShortcut,
+  resolvePinFindShortcut,
   shortcutFromKeyboardEvent
 } from '../src/shared/shortcuts.js';
 import {
@@ -85,6 +92,7 @@ describe('Pinned chat settings', () => {
       height: 10,
       backgroundOpacity: -1,
       chatOpacity: 2,
+      chatContentOpacity: 0.4,
       fontSize: 99,
       shortcut: 'Alt+P'
     });
@@ -93,13 +101,93 @@ describe('Pinned chat settings', () => {
     expect(pinned.height).toBe(240);
     expect(pinned.backgroundOpacity).toBe(0);
     expect(pinned.chatOpacity).toBe(1);
+    expect(pinned.chatContentOpacity).toBe(0.4);
     expect(pinned.fontSize).toBe(28);
     expect(pinned.shortcut).toBe('Alt+P');
+    expect(pinned.lockShortcut).toBe(DEFAULT_PIN_LOCK_SHORTCUT);
+    expect(pinned.locked).toBe(false);
+  });
+
+  it('sanitizes the lock state and lock shortcut', () => {
+    const locked = sanitizePinnedChat({
+      locked: true,
+      lockShortcut: '  Alt+L  '
+    });
+    expect(locked.locked).toBe(true);
+    expect(locked.lockShortcut).toBe('Alt+L');
+    expect(normalizeShortcut(locked.lockShortcut, DEFAULT_PIN_LOCK_SHORTCUT)).toBe('Alt+L');
+
+    const fallback = sanitizePinnedChat({
+      locked: 'yes' as unknown as boolean,
+      lockShortcut: '   '
+    });
+    expect(fallback.locked).toBe(false);
+    expect(fallback.lockShortcut).toBe('Ctrl+Alt+L');
+    expect(normalizeShortcut('', DEFAULT_PIN_LOCK_SHORTCUT)).toBe('Ctrl+Alt+L');
+    expect(formatShortcut('alt+ctrl+l', DEFAULT_PIN_LOCK_SHORTCUT)).toBe('Ctrl + Alt + L');
+  });
+
+  it('clamps the window frame border and corner settings', () => {
+    const clamped = sanitizePinnedChat({
+      borderWidth: 99,
+      borderColor: 'not-a-color',
+      borderOpacity: -2,
+      cornerRadius: 999,
+      chatContentOpacity: 3
+    });
+    expect(clamped.borderWidth).toBe(12);
+    expect(clamped.borderColor).toBe('#f59e0b');
+    expect(clamped.borderOpacity).toBe(0);
+    expect(clamped.cornerRadius).toBe(32);
+    expect(clamped.chatContentOpacity).toBe(1);
+
+    const rounded = sanitizePinnedChat({
+      borderWidth: -4,
+      borderColor: '#22D3EE',
+      borderOpacity: 2,
+      cornerRadius: -5,
+      chatContentOpacity: -1
+    });
+    expect(rounded.borderWidth).toBe(0);
+    expect(rounded.borderColor).toBe('#22d3ee');
+    expect(rounded.borderOpacity).toBe(1);
+    expect(rounded.cornerRadius).toBe(0);
+    expect(rounded.chatContentOpacity).toBe(0);
+    expect(DEFAULT_PINNED_CHAT.borderWidth).toBe(0);
+    expect(DEFAULT_PINNED_CHAT.borderColor).toBe('#f59e0b');
+    expect(DEFAULT_PINNED_CHAT.borderOpacity).toBe(1);
+    expect(DEFAULT_PINNED_CHAT.cornerRadius).toBe(0);
+    expect(DEFAULT_PINNED_CHAT.chatContentOpacity).toBe(1);
   });
 
   it('uses defaults when values are missing', () => {
     expect(sanitizePinnedChat({})).toEqual(DEFAULT_PINNED_CHAT);
     expect(DEFAULT_PINNED_CHAT.seamless).toBe(false);
+    expect(DEFAULT_PINNED_CHAT.locked).toBe(false);
+    expect(DEFAULT_PINNED_CHAT.lockShortcut).toBe(DEFAULT_PIN_LOCK_SHORTCUT);
+    expect(DEFAULT_PINNED_CHAT.findShortcut).toBe(DEFAULT_PIN_FIND_SHORTCUT);
+    expect(DEFAULT_PINNED_CHAT.findUsesFeedShortcut).toBe(false);
+  });
+
+  it('sanitizes the pinned find shortcut and its link to the chat feed shortcut', () => {
+    const custom = sanitizePinnedChat({
+      findShortcut: '  Alt+P  ',
+      findUsesFeedShortcut: false
+    });
+    expect(custom.findShortcut).toBe('Alt+P');
+    expect(custom.findUsesFeedShortcut).toBe(false);
+    expect(normalizeShortcut(custom.findShortcut, DEFAULT_PIN_FIND_SHORTCUT)).toBe('Alt+P');
+
+    const linked = sanitizePinnedChat({
+      findShortcut: 123 as unknown as string,
+      findUsesFeedShortcut: true
+    });
+    expect(linked.findShortcut).toBe(DEFAULT_PIN_FIND_SHORTCUT);
+    expect(linked.findUsesFeedShortcut).toBe(true);
+    expect(
+      sanitizePinnedChat({ findUsesFeedShortcut: 'yes' as unknown as boolean })
+        .findUsesFeedShortcut
+    ).toBe(false);
   });
 
   it('keeps the seamless toggle and builds a themed window wash', () => {
@@ -275,6 +363,51 @@ describe('Shortcut utilities', () => {
     expect(eventMatchesShortcut(event, 'Ctrl+Alt+M')).toBe(true);
     expect(eventMatchesShortcut(event, 'Ctrl+Alt+K')).toBe(false);
     expect(eventMatchesShortcut({ ...event, ctrlKey: false }, 'Ctrl+Alt+M')).toBe(false);
+  });
+
+  it('defaults and sanitizes the chat feed lock state and lock shortcut', () => {
+    expect(DEFAULT_CHAT_FEED_LOCK_SHORTCUT).toBe('Ctrl+Alt+Shift+L');
+    expect(DEFAULT_CHAT_FEED_POPUP.locked).toBe(false);
+    expect(DEFAULT_CHAT_FEED_POPUP.lockShortcut).toBe(DEFAULT_CHAT_FEED_LOCK_SHORTCUT);
+
+    const locked = sanitizeChatFeedPopup({
+      locked: true,
+      lockShortcut: '  Alt+Shift+L  '
+    });
+    expect(locked.locked).toBe(true);
+    expect(locked.lockShortcut).toBe('Alt+Shift+L');
+    expect(normalizeShortcut(locked.lockShortcut, DEFAULT_CHAT_FEED_LOCK_SHORTCUT)).toBe(
+      'Alt+Shift+L'
+    );
+
+    const fallback = sanitizeChatFeedPopup({
+      locked: 'yes' as unknown as boolean,
+      lockShortcut: '   '
+    });
+    expect(fallback.locked).toBe(false);
+    expect(fallback.lockShortcut).toBe(DEFAULT_CHAT_FEED_LOCK_SHORTCUT);
+    expect(normalizeShortcut('', DEFAULT_CHAT_FEED_LOCK_SHORTCUT)).toBe('Ctrl+Alt+Shift+L');
+    expect(formatShortcut('shift+ctrl+alt+l', DEFAULT_CHAT_FEED_LOCK_SHORTCUT)).toBe(
+      'Ctrl + Alt + Shift + L'
+    );
+  });
+
+  it('resolves the pinned find shortcut on its own or linked to the feed shortcut', () => {
+    expect(DEFAULT_PIN_FIND_SHORTCUT).toBe('Ctrl+Alt+P');
+    expect(DEFAULT_CHAT_FEED_SHORTCUT).toBe('Ctrl+Alt+N');
+    expect(resolvePinFindShortcut({}, 'Ctrl+Alt+N')).toBe('Ctrl+Alt+P');
+    expect(resolvePinFindShortcut({ findShortcut: 'alt+ctrl+p' }, 'Ctrl+Alt+N')).toBe(
+      'Ctrl+Alt+P'
+    );
+    expect(resolvePinFindShortcut({ findShortcut: 'Alt+P' }, 'Ctrl+Alt+N')).toBe('Alt+P');
+    expect(
+      resolvePinFindShortcut(
+        { findShortcut: 'Alt+P', findUsesFeedShortcut: true },
+        'shift+n'
+      )
+    ).toBe('Shift+N');
+    expect(resolvePinFindShortcut({ findUsesFeedShortcut: true }, '')).toBe('Ctrl+Alt+N');
+    expect(resolvePinFindShortcut(null, 'Alt+N')).toBe('Ctrl+Alt+P');
   });
 });
 

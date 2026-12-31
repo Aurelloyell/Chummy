@@ -1,0 +1,34 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Chummy controller and pinned chat window capabilities",
+  "windows": ["controller", "pin", "feed", "feed-*"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*/*", "http://localhost:*/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "allow-controller-status",
+    "allow-start-server",
+    "allow-stop-server",
+    "allow-restart-server",
+    "allow-open-dashboard",
+    "allow-open-pinned",
+    "allow-summon-pin",
+    "allow-find-pinned",
+    "allow-open-chat-feed",
+    "allow-summon-chat-feed",
+    "allow-open-chat-feed-profile",
+    "allow-summon-chat-feed-profile",
+    "allow-apply-shortcut",
+    "allow-close-window",
+    "allow-toggle-pin",
+    "allow-set-always-on-top",
+    "allow-start-dragging",
+    "allow-start-resize-dragging",
+    "allow-set-pin-locked",
+    "allow-set-feed-locked",
+    "allow-set-window-size"
+  ]
+}

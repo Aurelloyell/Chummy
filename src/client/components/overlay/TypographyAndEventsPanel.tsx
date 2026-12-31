@@ -3,6 +3,7 @@ import { DesignRangeInput } from './DesignRangeInput';
 import { sanitizePlatformBadgeLogo } from '../../../shared/platformBadges';
 import {
   AvatarDisplayMode,
+  BadgeDesignConfig,
   BadgeDisplayMode,
   OverlayDesignConfig,
   OverlaySettings,
@@ -14,6 +15,7 @@ interface TypographyAndEventsPanelProps {
   onUpdateOverlay: (patch: Partial<OverlaySettings>) => void;
   onUpdateDesign: (patch: Partial<OverlayDesignConfig>) => void;
   onUpdateTypography: (patch: Partial<TypographyDesignConfig>) => void;
+  onUpdateBadges: (patch: Partial<BadgeDesignConfig>) => void;
 }
 
 const Hint: React.FC<{ text: string }> = ({ text }) => (
@@ -86,10 +88,11 @@ const CustomLogoField: React.FC<{
 export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> = ({
   overlay,
   onUpdateOverlay,
-  onUpdateTypography
+  onUpdateTypography,
+  onUpdateBadges
 }) => {
   const { design } = overlay;
-  const { typography } = design;
+  const { typography, badges } = design;
 
   return (
     <div className="studio-section-stack">
@@ -131,6 +134,58 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
             </label>
           )}
 
+          <label>
+            <span className="setting-desc">Font weight</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={typography.fontWeight}
+              onChange={(e) => onUpdateTypography({ fontWeight: Number(e.target.value) })}
+            >
+              <option value={300}>300 Light</option>
+              <option value={400}>400 Regular</option>
+              <option value={500}>500 Medium</option>
+              <option value={600}>600 SemiBold</option>
+              <option value={700}>700 Bold</option>
+              <option value={800}>800 ExtraBold</option>
+              <option value={900}>900 Black</option>
+            </select>
+          </label>
+          <label>
+            <span className="setting-desc">Text case</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={typography.textTransform}
+              onChange={(e) =>
+                onUpdateTypography({
+                  textTransform: e.target.value as TypographyDesignConfig['textTransform']
+                })
+              }
+            >
+              <option value="none">As written</option>
+              <option value="uppercase">UPPERCASE</option>
+              <option value="lowercase">lowercase</option>
+              <option value="capitalize">Capitalize Each Word</option>
+            </select>
+          </label>
+          <label>
+            <span className="setting-desc">Text alignment</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={typography.textAlign}
+              onChange={(e) =>
+                onUpdateTypography({
+                  textAlign: e.target.value as TypographyDesignConfig['textAlign']
+                })
+              }
+            >
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
           <label className="range-row">
             <span>Font size: {typography.fontSize}px</span>
             <DesignRangeInput
@@ -138,6 +193,28 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
               max={34}
               value={typography.fontSize}
               onChange={(e) => onUpdateTypography({ fontSize: Number(e.target.value) })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Line height: {typography.lineHeight.toFixed(2)}</span>
+            <DesignRangeInput
+              min={0.9}
+              max={2.4}
+              step={0.05}
+              value={typography.lineHeight}
+              onChange={(e) => onUpdateTypography({ lineHeight: Number(e.target.value) })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Letter spacing: {typography.letterSpacing.toFixed(2)}em</span>
+            <DesignRangeInput
+              min={-10}
+              max={50}
+              step={1}
+              value={Math.round(typography.letterSpacing * 100)}
+              onChange={(e) =>
+                onUpdateTypography({ letterSpacing: Number(e.target.value) / 100 })
+              }
             />
           </label>
           <label className="range-row">
@@ -196,8 +273,34 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
               checked={typography.textOutline}
               onChange={(e) => onUpdateTypography({ textOutline: e.target.checked })}
             />
-            <span>1px text outline</span>
+            <span>Text outline</span>
           </label>
+          {typography.textOutline && (
+            <>
+              <label className="range-row">
+                <span>Outline width: {typography.textOutlineWidth}px</span>
+                <DesignRangeInput
+                  min={1}
+                  max={6}
+                  value={typography.textOutlineWidth}
+                  onChange={(e) =>
+                    onUpdateTypography({ textOutlineWidth: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                <span className="setting-desc">Outline color</span>
+                <input
+                  type="color"
+                  className="color-input"
+                  value={typography.textOutlineColor}
+                  onChange={(e) =>
+                    onUpdateTypography({ textOutlineColor: e.target.value })
+                  }
+                />
+              </label>
+            </>
+          )}
           <label className="inline-check">
             <input
               type="checkbox"
@@ -206,6 +309,73 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
             />
             <span>Text drop shadow</span>
           </label>
+          {typography.textShadow && (
+            <>
+              <label>
+                <span className="setting-desc">Shadow color</span>
+                <input
+                  type="color"
+                  className="color-input"
+                  value={typography.textShadowColor}
+                  onChange={(e) =>
+                    onUpdateTypography({ textShadowColor: e.target.value })
+                  }
+                />
+              </label>
+              <label className="range-row">
+                <span>Shadow opacity: {Math.round(typography.textShadowOpacity * 100)}%</span>
+                <DesignRangeInput
+                  min={0}
+                  max={100}
+                  value={Math.round(typography.textShadowOpacity * 100)}
+                  onChange={(e) =>
+                    onUpdateTypography({
+                      textShadowOpacity: Number(e.target.value) / 100
+                    })
+                  }
+                />
+              </label>
+              <label className="range-row">
+                <span>Shadow blur: {typography.textShadowBlur}px</span>
+                <DesignRangeInput
+                  min={0}
+                  max={30}
+                  value={typography.textShadowBlur}
+                  onChange={(e) =>
+                    onUpdateTypography({ textShadowBlur: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="range-row">
+                <span>Shadow offset X: {typography.textShadowOffsetX}px</span>
+                <DesignRangeInput
+                  min={-12}
+                  max={12}
+                  value={typography.textShadowOffsetX}
+                  onChange={(e) =>
+                    onUpdateTypography({ textShadowOffsetX: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="range-row">
+                <span>Shadow offset Y: {typography.textShadowOffsetY}px</span>
+                <DesignRangeInput
+                  min={-12}
+                  max={12}
+                  value={typography.textShadowOffsetY}
+                  onChange={(e) =>
+                    onUpdateTypography({ textShadowOffsetY: Number(e.target.value) })
+                  }
+                />
+              </label>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="studio-card">
+        <h3>Username &amp; Author Styling</h3>
+        <div className="option-grid">
           <label className="inline-check">
             <input
               type="checkbox"
@@ -213,6 +383,176 @@ export const TypographyAndEventsPanel: React.FC<TypographyAndEventsPanelProps> =
               onChange={(e) => onUpdateTypography({ authorBold: e.target.checked })}
             />
             <span>Bold usernames</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={typography.authorItalic}
+              onChange={(e) => onUpdateTypography({ authorItalic: e.target.checked })}
+            />
+            <span>Italic usernames</span>
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={typography.authorUnderline}
+              onChange={(e) => onUpdateTypography({ authorUnderline: e.target.checked })}
+            />
+            <span>Underline usernames</span>
+          </label>
+          <label className="range-row">
+            <span>Username size: {Math.round(typography.authorScale * 100)}%</span>
+            <DesignRangeInput
+              min={70}
+              max={160}
+              value={Math.round(typography.authorScale * 100)}
+              onChange={(e) =>
+                onUpdateTypography({ authorScale: Number(e.target.value) / 100 })
+              }
+            />
+          </label>
+        </div>
+      </div>
+
+      <div className="studio-card">
+        <h3>Badges, Channel Tags &amp; Timestamps</h3>
+        <p className="setting-desc studio-note">
+          Style role icons, text badges, platform pills, channel labels, and timestamps independently.
+        </p>
+        <div className="option-grid">
+          <label className="range-row">
+            <span>User badge scale: {Math.round(badges.badgeScale * 100)}%</span>
+            <DesignRangeInput
+              min={50}
+              max={250}
+              value={Math.round(badges.badgeScale * 100)}
+              onChange={(e) => onUpdateBadges({ badgeScale: Number(e.target.value) / 100 })}
+            />
+          </label>
+          <label>
+            <span className="setting-desc">User badge shape</span>
+            <select
+              className="select"
+              style={{ width: '100%', marginTop: '4px' }}
+              value={badges.badgeShape}
+              onChange={(e) =>
+                onUpdateBadges({
+                  badgeShape: e.target.value as BadgeDesignConfig['badgeShape']
+                })
+              }
+            >
+              <option value="square">Square</option>
+              <option value="rounded">Rounded</option>
+              <option value="pill">Pill</option>
+              <option value="circle">Circle images</option>
+            </select>
+          </label>
+          <label className="range-row">
+            <span>Badge spacing: {badges.badgeGap}px</span>
+            <DesignRangeInput
+              min={0}
+              max={20}
+              value={badges.badgeGap}
+              onChange={(e) => onUpdateBadges({ badgeGap: Number(e.target.value) })}
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Badge text color</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.badgeTextColor}
+              onChange={(e) => onUpdateBadges({ badgeTextColor: e.target.value })}
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Badge background</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.badgeBgColor}
+              onChange={(e) => onUpdateBadges({ badgeBgColor: e.target.value })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Badge background opacity: {Math.round(badges.badgeBgOpacity * 100)}%</span>
+            <DesignRangeInput
+              min={0}
+              max={100}
+              value={Math.round(badges.badgeBgOpacity * 100)}
+              onChange={(e) =>
+                onUpdateBadges({ badgeBgOpacity: Number(e.target.value) / 100 })
+              }
+            />
+          </label>
+          <label className="range-row">
+            <span>Platform badge scale: {Math.round(badges.platformBadgeScale * 100)}%</span>
+            <DesignRangeInput
+              min={50}
+              max={250}
+              value={Math.round(badges.platformBadgeScale * 100)}
+              onChange={(e) =>
+                onUpdateBadges({ platformBadgeScale: Number(e.target.value) / 100 })
+              }
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Platform badge text color</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.platformBadgeTextColor}
+              onChange={(e) =>
+                onUpdateBadges({ platformBadgeTextColor: e.target.value })
+              }
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Channel tag text color</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.channelTagColor}
+              onChange={(e) => onUpdateBadges({ channelTagColor: e.target.value })}
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Channel tag background</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.channelTagBgColor}
+              onChange={(e) => onUpdateBadges({ channelTagBgColor: e.target.value })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Channel tag opacity: {Math.round(badges.channelTagBgOpacity * 100)}%</span>
+            <DesignRangeInput
+              min={0}
+              max={100}
+              value={Math.round(badges.channelTagBgOpacity * 100)}
+              onChange={(e) =>
+                onUpdateBadges({ channelTagBgOpacity: Number(e.target.value) / 100 })
+              }
+            />
+          </label>
+          <label>
+            <span className="setting-desc">Timestamp color</span>
+            <input
+              type="color"
+              className="color-input"
+              value={badges.timestampColor}
+              onChange={(e) => onUpdateBadges({ timestampColor: e.target.value })}
+            />
+          </label>
+          <label className="range-row">
+            <span>Timestamp size: {badges.timestampSize}px</span>
+            <DesignRangeInput
+              min={8}
+              max={28}
+              value={badges.timestampSize}
+              onChange={(e) => onUpdateBadges({ timestampSize: Number(e.target.value) })}
+            />
           </label>
         </div>
       </div>
