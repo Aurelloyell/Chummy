@@ -905,18 +905,10 @@ export const BubbleDesignerPanel: React.FC<BubbleDesignerPanelProps> = ({
       <div className="studio-card">
         <div className="rail-title-row" style={{ marginBottom: 0 }}>
           <h3>Username Pill</h3>
-          <label className="inline-check">
-            <input
-              type="checkbox"
-              checked={bubble.metaBubbleEnabled}
-              onChange={(e) => onChange({ metaBubbleEnabled: e.target.checked })}
-            />
-            <span>{bubble.metaBubbleEnabled ? 'Pill on' : 'Pill off'}</span>
-          </label>
         </div>
         <p className="setting-desc studio-note">
           Styles the author row separately from the message card. Split Floating Author Pill always
-          uses this pill. Inline and Stacked layouts show it only when the pill switch is on.
+          uses this pill.
         </p>
 
         <div className="pill-control-section">

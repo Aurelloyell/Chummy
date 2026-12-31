@@ -50,6 +50,7 @@ export interface OverlayWireSettings {
     userRules: CustomChatterRule[];
     vectors: VectorLayerConfig[];
     bubble: { metaShowColon: boolean; metaShowAtPrefix: boolean };
+    badges: OverlaySettings['design']['badges'];
     filters: OverlaySettings['design']['filters'];
   };
 }
@@ -114,6 +115,7 @@ export function toOverlayWireSettings(overlay: OverlaySettings): OverlayWireSett
         metaShowColon: design.bubble?.metaShowColon !== false,
         metaShowAtPrefix: design.bubble?.metaShowAtPrefix !== false
       },
+      badges: design.badges,
       filters: design.filters
     }
   };

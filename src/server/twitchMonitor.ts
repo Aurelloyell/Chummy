@@ -7,6 +7,7 @@ import {
   ChatMessage,
   ChatSegment
 } from '../shared/types.js';
+import { fetchWithTimeout } from './http.js';
 import { isAllowedFetchUrl, sanitizeCssColor, sanitizeImageUrl } from './security.js';
 import { applyThirdPartyEmotes, EmoteMap, ThirdPartyEmoteCache } from './thirdPartyEmotes.js';
 import { pickAuthorColor } from './youtubeMonitor.js';
@@ -433,7 +434,7 @@ export class TwitchChannelWorker {
     const url = `${TWITCH_CHANNEL_BADGES_URL}?login=${encodeURIComponent(login)}`;
     try {
       if (!isAllowedFetchUrl(url)) return;
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 10_000);
       if (!res.ok) return;
       const images = parseTwitchChannelBadges(await res.json());
       if (images.size > 0) {
@@ -471,9 +472,11 @@ export class TwitchChannelWorker {
           if (!isAllowedFetchUrl(TWITCH_GLOBAL_BADGES_URL)) {
             return TwitchChannelWorker.globalBadgeImages;
           }
-          const res = await fetch(TWITCH_GLOBAL_BADGES_URL, {
-            headers: { Accept: 'application/json' }
-          });
+          const res = await fetchWithTimeout(
+            TWITCH_GLOBAL_BADGES_URL,
+            { headers: { Accept: 'application/json' } },
+            10_000
+          );
           if (res.ok) {
             const images = parseTwitchGlobalBadges(await res.json());
             if (images.size > 0) {
@@ -513,14 +516,16 @@ export class TwitchChannelWorker {
 
       if (isAllowedFetchUrl(TWITCH_GQL_URL)) {
         try {
-          const gqlRes = await fetch(TWITCH_GQL_URL, {
-            method: 'POST',
-            headers: {
-              'Client-ID': TWITCH_WEB_CLIENT_ID,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              query: `query($login: String!) {
+          const gqlRes = await fetchWithTimeout(
+            TWITCH_GQL_URL,
+            {
+              method: 'POST',
+              headers: {
+                'Client-ID': TWITCH_WEB_CLIENT_ID,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                query: `query($login: String!) {
                 user(login: $login) {
                   id
                   login
@@ -541,9 +546,11 @@ export class TwitchChannelWorker {
                   }
                 }
               }`,
-              variables: { login: this.channel.handleOrLogin }
-            })
-          });
+                variables: { login: this.channel.handleOrLogin }
+              })
+            },
+            12_000
+          );
           if (gqlRes.ok) {
             const json = await gqlRes.json();
             parsed = parseTwitchGqlResponse(json);
@@ -568,12 +575,16 @@ export class TwitchChannelWorker {
         if (!isAllowedFetchUrl(pageUrl)) {
           throw new Error('Blocked non-Twitch URL.');
         }
-        const pageRes = await fetch(pageUrl, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-          }
-        });
+        const pageRes = await fetchWithTimeout(
+          pageUrl,
+          {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+            }
+          },
+          15_000
+        );
         const html = await pageRes.text();
         parsed = parseTwitchHtmlFallback(html);
       }
@@ -674,7 +685,7 @@ export class TwitchChannelWorker {
   private connectIrc(): void {
     if (!this.shouldRun) return;
 
-    const ws = new WebSocket(TWITCH_IRC_WS);
+    const ws = new WebSocket(TWITCH_IRC_WS, { handshakeTimeout: 10_000 });
     this.ws = ws;
 
     ws.on('open', () => {
@@ -755,18 +766,21 @@ export class TwitchChannelWorker {
     if (TwitchChannelWorker.pendingAvatarFetches.size >= 4) return;
     TwitchChannelWorker.pendingAvatarFetches.add(login);
     try {
-      const res = await fetch(TWITCH_GQL_URL, {
-        method: 'POST',
-        headers: {
-          'Client-ID': TWITCH_WEB_CLIENT_ID,
-          'Content-Type': 'application/json'
+      const res = await fetchWithTimeout(
+        TWITCH_GQL_URL,
+        {
+          method: 'POST',
+          headers: {
+            'Client-ID': TWITCH_WEB_CLIENT_ID,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            query: 'query($login: String!) { user(login: $login) { profileImageURL(width: 70) } }',
+            variables: { login }
+          })
         },
-        body: JSON.stringify({
-          query: 'query($login: String!) { user(login: $login) { profileImageURL(width: 70) } }',
-          variables: { login }
-        }),
-        signal: AbortSignal.timeout(3000)
-      });
+        3_000
+      );
       if (res.ok) {
         const json = (await res.json()) as any;
         const url = sanitizeImageUrl(json?.data?.user?.profileImageURL) ?? null;

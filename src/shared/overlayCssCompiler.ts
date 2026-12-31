@@ -1290,6 +1290,7 @@ function compileOverlayDesignCssUncached(input?: Partial<OverlayDesignConfig>): 
     userRules,
     bubble: { ...DEFAULT_OVERLAY_DESIGN.bubble, ...(input?.bubble ?? {}) },
     typography: { ...DEFAULT_OVERLAY_DESIGN.typography, ...(input?.typography ?? {}) },
+    badges: { ...DEFAULT_OVERLAY_DESIGN.badges, ...(input?.badges ?? {}) },
     vector: { ...DEFAULT_VECTOR_CONFIG, ...(input?.vector ?? {}) },
     vectors: Array.isArray(input?.vectors) ? input.vectors : [],
     filters: { ...DEFAULT_OVERLAY_DESIGN.filters, ...(input?.filters ?? {}) }
@@ -1311,7 +1312,7 @@ function compileOverlayDesignCssUncached(input?: Partial<OverlayDesignConfig>): 
     rawElementsAreDefault ||
     stableStringify(resolvedElements) === stableStringify(legacyElements);
 
-  const { bubble: b, typography: t, vector: v } = design;
+  const { bubble: b, typography: t, badges: bd, vector: v } = design;
   const font = resolveFontFamily(design);
 
   const bgSolid = hexToRgba(b.bgColor, b.bgOpacity);
@@ -1343,17 +1344,57 @@ function compileOverlayDesignCssUncached(input?: Partial<OverlayDesignConfig>): 
 
   const textShadowParts: string[] = [];
   if (t.textOutline) {
+    const outlineWidth = Math.max(1, Math.min(8, Math.round(t.textOutlineWidth ?? 1)));
+    const outlineColor = safeCssColor(t.textOutlineColor, '#000000');
+    const w = outlineWidth;
     textShadowParts.push(
-      '-1px -1px 0 rgba(0,0,0,0.95)',
-      '1px -1px 0 rgba(0,0,0,0.95)',
-      '-1px 1px 0 rgba(0,0,0,0.95)',
-      '1px 1px 0 rgba(0,0,0,0.95)'
+      `-${w}px -${w}px 0 ${outlineColor}`,
+      `${w}px -${w}px 0 ${outlineColor}`,
+      `-${w}px ${w}px 0 ${outlineColor}`,
+      `${w}px ${w}px 0 ${outlineColor}`,
+      `-${w}px 0 0 ${outlineColor}`,
+      `${w}px 0 0 ${outlineColor}`,
+      `0 -${w}px 0 ${outlineColor}`,
+      `0 ${w}px 0 ${outlineColor}`
     );
   }
   if (t.textShadow) {
-    textShadowParts.push('0 2px 6px rgba(0,0,0,0.9)');
+    const shadowX = Math.max(-20, Math.min(20, Math.round(t.textShadowOffsetX ?? 0)));
+    const shadowY = Math.max(-20, Math.min(20, Math.round(t.textShadowOffsetY ?? 2)));
+    const shadowBlur = Math.max(0, Math.min(40, Math.round(t.textShadowBlur ?? 6)));
+    const shadowColor = hexToRgba(
+      safeCssColor(t.textShadowColor, '#000000'),
+      Math.max(0, Math.min(1, t.textShadowOpacity ?? 0.9))
+    );
+    textShadowParts.push(`${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowColor}`);
   }
   const textShadowCss = textShadowParts.length > 0 ? textShadowParts.join(', ') : 'none';
+
+  const badgeScale = Math.max(0.5, Math.min(2.5, bd.badgeScale ?? 1));
+  const platformBadgeScale = Math.max(0.5, Math.min(2.5, bd.platformBadgeScale ?? 1));
+  const badgeRadius =
+    bd.badgeShape === 'square' ? '0px' : bd.badgeShape === 'rounded' ? '4px' : '999px';
+  const badgeImgRadius = bd.badgeShape === 'circle' ? '50%' : badgeRadius;
+  const badgeGap = Math.max(0, Math.min(20, Math.round(bd.badgeGap ?? 3)));
+  const badgeBg = hexToRgba(
+    safeCssColor(bd.badgeBgColor, '#ffffff'),
+    Math.max(0, Math.min(1, bd.badgeBgOpacity ?? 0.14))
+  );
+  const userBadgeTextColor = safeCssColor(bd.badgeTextColor, '#f3f4f6');
+  const platformBadgeTextColor = safeCssColor(bd.platformBadgeTextColor, '#ffffff');
+  const channelTagColor = safeCssColor(bd.channelTagColor, '#cbd5e1');
+  const channelTagBg = hexToRgba(
+    safeCssColor(bd.channelTagBgColor, '#ffffff'),
+    Math.max(0, Math.min(1, bd.channelTagBgOpacity ?? 0.12))
+  );
+  const timestampColor = safeCssColor(bd.timestampColor, '#94a3b8');
+  const timestampSize = Math.max(8, Math.min(32, Math.round(bd.timestampSize ?? 11)));
+  const letterSpacing = Math.max(-0.1, Math.min(0.5, t.letterSpacing ?? 0));
+  const textTransform = ['none', 'uppercase', 'lowercase', 'capitalize'].includes(t.textTransform)
+    ? t.textTransform
+    : 'none';
+  const textAlign = ['left', 'center', 'right'].includes(t.textAlign) ? t.textAlign : 'left';
+  const authorScale = Math.max(0.7, Math.min(1.6, t.authorScale ?? 1));
 
   const tailMarginLeft = b.tailPosition === 'left-top' || b.tailPosition === 'left-bottom' ? b.tailSize + 2 : 0;
   const tailMarginRight = b.tailPosition === 'right-bottom' ? b.tailSize + 2 : 0;
@@ -1404,6 +1445,9 @@ function compileOverlayDesignCssUncached(input?: Partial<OverlayDesignConfig>): 
     `font-size: ${t.fontSize}px;`,
     `font-weight: ${t.fontWeight};`,
     `line-height: ${t.lineHeight};`,
+    `letter-spacing: ${letterSpacing}em;`,
+    `text-transform: ${textTransform};`,
+    `text-align: ${textAlign};`,
     `color: ${t.textColor};`,
     `text-shadow: ${textShadowCss};`,
     `width: ${b.widthMode === 'full' ? '100%' : 'fit-content'};`,
@@ -1990,7 +2034,50 @@ function compileOverlayDesignCssUncached(input?: Partial<OverlayDesignConfig>): 
   height: ${t.emoteScale}em;
 }
 .chummy-author {
-  font-weight: ${t.authorBold ? 700 : 500};${t.authorColorMode === 'custom' ? `\n  color: ${t.authorCustomColor} !important;` : ''}
+  font-weight: ${t.authorBold ? 700 : 500};
+  font-size: ${authorScale}em;
+  font-style: ${t.authorItalic ? 'italic' : 'normal'};
+  text-decoration: ${t.authorUnderline ? 'underline' : 'none'};${t.authorColorMode === 'custom' ? `\n  color: ${t.authorCustomColor} !important;` : ''}
+}
+.chummy-badges {
+  gap: ${badgeGap}px;
+}
+.chummy-badge {
+  font-size: ${(10 * badgeScale).toFixed(1)}px;
+  padding: ${(1 * badgeScale).toFixed(1)}px ${(4 * badgeScale).toFixed(1)}px;
+  border-radius: ${badgeRadius};
+  background: ${badgeBg};
+  color: ${userBadgeTextColor};
+}
+.chummy-badge-img {
+  width: ${(15 * badgeScale).toFixed(1)}px;
+  height: ${(15 * badgeScale).toFixed(1)}px;
+  border-radius: ${badgeImgRadius};
+}
+.chummy-role-tag {
+  border-radius: ${badgeRadius};
+}
+.chummy-platform-badge {
+  font-size: ${(10 * platformBadgeScale).toFixed(1)}px;
+  color: ${platformBadgeTextColor};
+}
+.chummy-platform-badge .chummy-platform-logo {
+  width: ${(13 * platformBadgeScale).toFixed(1)}px;
+  height: ${(13 * platformBadgeScale).toFixed(1)}px;
+}
+.chummy-platform-badge[data-style="custom"] img {
+  width: ${(15 * platformBadgeScale).toFixed(1)}px;
+  height: ${(15 * platformBadgeScale).toFixed(1)}px;
+}
+.chummy-channel-tag,
+.chummy-meta .chummy-channel-tag {
+  color: ${channelTagColor};
+  background: ${channelTagBg};
+}
+.chummy-timestamp,
+.chummy-meta .chummy-timestamp {
+  color: ${timestampColor};
+  font-size: ${timestampSize}px;
 }`);
 
   const roleKeys: ChatterRoleKey[] = ['viewer', 'subscriber', 'vip', 'moderator', 'broadcaster'];

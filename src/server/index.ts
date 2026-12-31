@@ -6,7 +6,20 @@ import express, { Express } from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ChatHub } from './chatHub.js';
 import { ConfigStore } from './configStore.js';
+import { renderChatFeedHtml } from './chatFeedHtml.js';
 import { OverlayQueryOptions, renderOverlayHtml } from './overlayHtml.js';
+import {
+  buildChatFeedCss,
+  buildChatFeedProfileCssMap
+} from '../shared/chatFeedTheme.js';
+import { buildPinnedChatCss } from '../shared/pinnedChatTheme.js';
+import { resolvePinFindShortcut } from '../shared/shortcuts.js';
+import { ChatFeedMode, ChatFeedProfile } from '../shared/types.js';
+import {
+  applyImportedAppearance,
+  buildAppearanceExport,
+  parseAppearanceExport
+} from '../shared/appearanceExport.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -63,12 +76,22 @@ export async function createChummyServer(options?: {
   });
 
   app.patch('/api/channels/:id', async (req, res) => {
+    const existing = hub.getChannel(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Channel not found.' });
+      return;
+    }
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Channel update must be a JSON object.' });
+      return;
+    }
     try {
-      const updated = await hub.updateChannel(req.params.id, req.body ?? {});
+      const updated = await hub.updateChannel(req.params.id, body);
       res.json({ channel: updated });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to update channel.';
-      res.status(404).json({ error: message });
+      res.status(400).json({ error: message });
     }
   });
 
@@ -103,11 +126,101 @@ export async function createChummyServer(options?: {
   });
 
   app.patch('/api/settings', async (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Settings update must be a JSON object.' });
+      return;
+    }
     try {
-      const settings = await hub.updateSettings(req.body ?? {});
+      const settings = await hub.updateSettings(body);
       res.json({ settings });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invalid settings.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/pinned-preview', (req, res) => {
+    try {
+      const draft = req.body?.pinnedChat;
+      const pinnedChat = hub.previewPinnedChat(
+        draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : null
+      );
+      res.json({ pinnedChat });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid pinned chat preview.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/chat-feed-preview', (req, res) => {
+    try {
+      const draft = req.body?.chatFeedPopup;
+      const profileId =
+        typeof req.body?.profileId === 'string' && req.body.profileId.trim()
+          ? req.body.profileId.trim()
+          : undefined;
+      const chatFeedPopup = hub.previewChatFeedPopup(
+        draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : null,
+        profileId
+      );
+      res.json({ chatFeedPopup });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid chat feed preview.';
+      res.status(message === 'Feed profile not found.' ? 404 : 400).json({ error: message });
+    }
+  });
+
+  app.patch('/api/feed-profiles/:id', async (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Feed profile update must be a JSON object.' });
+      return;
+    }
+    try {
+      const profile = await hub.updateFeedProfile(req.params.id, body);
+      res.json({ profile, settings: hub.getSettings() });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to update feed profile.';
+      res.status(message === 'Feed profile not found.' ? 404 : 400).json({ error: message });
+    }
+  });
+
+  app.get('/api/appearance/export', (_req, res) => {
+    const settings = hub.getSettings();
+    const payload = buildAppearanceExport(settings.pinnedChat, settings.chatFeedPopup);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="chummy-appearance.json"');
+    res.send(`${JSON.stringify(payload, null, 2)}\n`);
+  });
+
+  app.post('/api/appearance/import', async (req, res) => {
+    try {
+      const raw =
+        req.body && typeof req.body === 'object' && !Array.isArray(req.body) && 'appearance' in req.body
+          ? req.body.appearance
+          : req.body;
+      const imported = parseAppearanceExport(raw);
+      const settings = hub.getSettings();
+      const next = applyImportedAppearance(
+        settings.pinnedChat,
+        settings.chatFeedPopup,
+        imported
+      );
+      const updated = await hub.updateSettings({
+        pinnedChat: next.pinnedChat,
+        chatFeedPopup: next.chatFeedPopup
+      });
+      res.json({
+        ok: true,
+        settings: updated,
+        imported: {
+          pinnedChat: Boolean(imported.pinnedChat),
+          chatFeedPopup: Boolean(imported.chatFeedPopup)
+        }
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid appearance preset.';
       res.status(400).json({ error: message });
     }
   });
@@ -132,14 +245,13 @@ export async function createChummyServer(options?: {
     res.json({ ok: true });
   });
 
-  app.get('/overlay', (req, res) => {
-    const q = req.query;
+  function overlayQueryFromRequest(q: Record<string, any>): OverlayQueryOptions {
     const channelsParam = typeof q.channels === 'string' && q.channels.trim()
       ? q.channels.split(',').map((s) => s.trim()).filter(Boolean)
       : null;
 
     const modeParam = q.mode === 'live' || q.mode === 'all' ? q.mode : 'selected';
-    const queryOpts: OverlayQueryOptions = {
+    return {
       channelsFilter: channelsParam,
       mode: modeParam,
       direction: q.direction === 'top' ? 'top' : q.direction === 'bottom' ? 'bottom' : undefined,
@@ -159,9 +271,85 @@ export async function createChummyServer(options?: {
       showTimestamps: q.showTime === '1' ? true : q.showTime === '0' ? false : undefined,
       showAvatars: q.showAvatars === '1' ? true : q.showAvatars === '0' ? false : undefined
     };
+  }
 
+  app.get('/overlay', (req, res) => {
+    const queryOpts = overlayQueryFromRequest(req.query as Record<string, any>);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderOverlayHtml(hub.getSettings().overlay, queryOpts));
+  });
+
+  app.get('/pin', (req, res) => {
+    const q = req.query as Record<string, any>;
+    const queryOpts = overlayQueryFromRequest(q);
+    queryOpts.direction = q.direction === 'top' ? 'top' : 'bottom';
+    const settings = hub.getSettings();
+    const shell = q.shell === 'tauri' ? 'tauri' : 'browser';
+    const transparent = shell === 'tauri';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(
+      renderOverlayHtml(settings.overlay, queryOpts, {
+        pinned: {
+          settings: settings.pinnedChat,
+          css: buildPinnedChatCss(settings.pinnedChat, {
+            transparent,
+            tauri: transparent
+          }),
+          shell,
+          feedShortcut: settings.chatFeedPopup.shortcut,
+          feedLockShortcut: settings.chatFeedPopup.lockShortcut
+        }
+      })
+    );
+  });
+
+  app.get('/feed', (req, res) => {
+    const q = req.query as Record<string, any>;
+    const shell = q.shell === 'tauri' ? 'tauri' : 'browser';
+    const settings = hub.getSettings();
+    const profileId =
+      typeof q.profile === 'string' && q.profile.trim() ? q.profile.trim() : '';
+    const profile: ChatFeedProfile | undefined =
+      profileId && profileId !== 'default'
+        ? settings.chatFeedProfiles.find((entry) => entry.id === profileId)
+        : undefined;
+    if (profileId && profileId !== 'default' && !profile) {
+      res.status(404).type('text/plain').send('Feed profile not found.');
+      return;
+    }
+    const queryMode =
+      q.mode === 'selected' || q.mode === 'all' || q.mode === 'live'
+        ? (q.mode as ChatFeedMode)
+        : null;
+    const mode: ChatFeedMode =
+      queryMode ?? (profile ? profile.mode : settings.chatFeedMode);
+    const channelsParam =
+      typeof q.channels === 'string' && q.channels.trim()
+        ? q.channels
+            .split(',')
+            .map((entry: string) => entry.trim())
+            .filter(Boolean)
+        : null;
+    const channelsFilter = channelsParam ?? (profile ? profile.channels : []);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(
+      renderChatFeedHtml(profile ? profile.settings : settings.chatFeedPopup, {
+        shell,
+        mode,
+        modeFromQuery: Boolean(queryMode),
+        channelsFromQuery: Boolean(channelsParam),
+        profileId: profile ? profile.id : '',
+        profileName: profile ? profile.name : 'Default feed',
+        channelsFilter,
+        pinShortcut: settings.pinnedChat.shortcut,
+        pinLockShortcut: settings.pinnedChat.lockShortcut,
+        pinFindShortcut: resolvePinFindShortcut(
+          settings.pinnedChat,
+          settings.chatFeedPopup.shortcut
+        ),
+        pinFindUsesFeedShortcut: settings.pinnedChat.findUsesFeedShortcut
+      })
+    );
   });
 
   const compiledStatic = path.resolve(__dirname, '..', '..', 'client');
@@ -199,7 +387,29 @@ export async function createChummyServer(options?: {
         // Socket already closed.
       }
     });
-    sendJson(socket, JSON.stringify({ type: 'snapshot', data: hub.getSnapshot() }));
+    const snapshotSettings = hub.getSettings();
+    sendJson(
+      socket,
+      JSON.stringify({
+        type: 'snapshot',
+        data: hub.getSnapshot(),
+        pinCss: buildPinnedChatCss(snapshotSettings.pinnedChat),
+        pinCssTransparent: buildPinnedChatCss(snapshotSettings.pinnedChat, {
+          transparent: true,
+          tauri: true
+        }),
+        feedCss: buildChatFeedCss(snapshotSettings.chatFeedPopup),
+        feedCssTransparent: buildChatFeedCss(snapshotSettings.chatFeedPopup, {
+          transparent: true,
+          tauri: true
+        }),
+        feedProfileCss: buildChatFeedProfileCssMap(snapshotSettings.chatFeedProfiles),
+        feedProfileCssTransparent: buildChatFeedProfileCssMap(
+          snapshotSettings.chatFeedProfiles,
+          { transparent: true, tauri: true }
+        )
+      })
+    );
   });
 
   function sendJson(client: WebSocket, payload: string, droppable = false): void {

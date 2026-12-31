@@ -20,7 +20,6 @@ import {
   parseOverlayPresetFile
 } from '../src/client/components/overlay/overlayPresetFile.js';
 import { MAX_RENDERED_CHAT_ROWS } from '../src/client/components/CombinedChatFeed.js';
-import { MAX_RENDERED_PINNED_ROWS } from '../src/client/components/PinnedChatView.js';
 
 const customRule = {
   ...createCustomChatterRule({
@@ -214,6 +213,85 @@ describe('In and Out Animations overhaul', () => {
     const html = renderOverlayHtml(overlay, { channelsFilter: null, mode: 'selected' });
     expect(html).toContain('.chummy-text {\n  display: inline-block;');
   });
+
+  it('marks the selected animation element and track tabs visually', async () => {
+    const stylesheet = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/styles.css'),
+      'utf8'
+    );
+    expect(stylesheet).toContain(
+      '.switch-btn[aria-selected="true"].is-selected-btn'
+    );
+    expect(stylesheet).toContain(
+      '.switch-btn[aria-selected="true"].is-selected-btn::before'
+    );
+    const source = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/AnimationDesignerPanel.tsx'),
+      'utf8'
+    );
+    expect(source).toContain('aria-selected={activeElement === info.key}');
+    expect(source).toContain('aria-selected={activeTrack === trackKey}');
+    expect(source).toContain("activeElement === info.key ? 'is-selected-btn' : ''");
+    expect(source).toContain("activeTrack === trackKey ? 'is-selected-btn' : ''");
+  });
+
+  it('removes the unused Username Pill on/off toggle from the bubble designer', async () => {
+    const source = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/BubbleDesignerPanel.tsx'),
+      'utf8'
+    );
+    expect(source).not.toContain("'Pill off'");
+    expect(source).not.toContain("'Pill on'");
+    expect(source).not.toContain('metaBubbleEnabled: e.target.checked');
+    expect(source).not.toContain('pill switch is on');
+  });
+
+  it('exposes Type & Badges typography and badge controls wired to the studio', async () => {
+    const panel = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/overlay/TypographyAndEventsPanel.tsx'),
+      'utf8'
+    );
+    const studio = await fs.readFile(
+      path.resolve(process.cwd(), 'src/client/components/ObsOverlayStudio.tsx'),
+      'utf8'
+    );
+    const controls = [
+      'fontWeight',
+      'lineHeight',
+      'letterSpacing',
+      'textTransform',
+      'textAlign',
+      'textOutlineWidth',
+      'textOutlineColor',
+      'textShadowColor',
+      'textShadowBlur',
+      'textShadowOffsetX',
+      'textShadowOffsetY',
+      'textShadowOpacity',
+      'authorItalic',
+      'authorUnderline',
+      'authorScale',
+      'badgeScale',
+      'badgeShape',
+      'badgeTextColor',
+      'badgeBgColor',
+      'badgeBgOpacity',
+      'badgeGap',
+      'platformBadgeScale',
+      'platformBadgeTextColor',
+      'channelTagColor',
+      'channelTagBgColor',
+      'channelTagBgOpacity',
+      'timestampColor',
+      'timestampSize'
+    ];
+    for (const control of controls) {
+      expect(panel).toContain(control);
+    }
+    expect(panel).toContain('onUpdateBadges');
+    expect(studio).toContain('updateBadgesPatch');
+    expect(studio).toContain('onUpdateBadges={updateBadgesPatch}');
+  });
 });
 
 describe('Memory and performance safeguards', () => {
@@ -246,7 +324,6 @@ describe('Memory and performance safeguards', () => {
 
   it('caps rendered chat rows below the configurable message buffer', () => {
     expect(MAX_RENDERED_CHAT_ROWS).toBeLessThanOrEqual(150);
-    expect(MAX_RENDERED_PINNED_ROWS).toBeLessThanOrEqual(100);
     expect(MAX_RENDERED_CHAT_ROWS).toBeGreaterThanOrEqual(50);
   });
 

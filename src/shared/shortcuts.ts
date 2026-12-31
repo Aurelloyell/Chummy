@@ -1,4 +1,29 @@
 export const DEFAULT_PIN_SHORTCUT = 'Ctrl+Alt+M';
+export const DEFAULT_PIN_LOCK_SHORTCUT = 'Ctrl+Alt+L';
+export const DEFAULT_PIN_FIND_SHORTCUT = 'Ctrl+Alt+P';
+export const DEFAULT_CHAT_FEED_SHORTCUT = 'Ctrl+Alt+N';
+export const DEFAULT_CHAT_FEED_LOCK_SHORTCUT = 'Ctrl+Alt+Shift+L';
+export const DEFAULT_CHAT_FEED_OPACITY_SHORTCUT = 'Ctrl+Alt+O';
+export const DEFAULT_CHAT_FEED_GHOST_SHORTCUT = 'Ctrl+Alt+G';
+
+export interface PinFindShortcutSource {
+  findShortcut?: string;
+  findUsesFeedShortcut?: boolean;
+}
+
+/**
+ * Resolves the shortcut that finds/highlights the pinned chat. When linked,
+ * it mirrors the Chat Feed find shortcut so one key press locates both.
+ */
+export function resolvePinFindShortcut(
+  pinned: PinFindShortcutSource | null | undefined,
+  feedShortcut: string | null | undefined
+): string {
+  if (pinned?.findUsesFeedShortcut) {
+    return normalizeShortcut(feedShortcut, DEFAULT_CHAT_FEED_SHORTCUT);
+  }
+  return normalizeShortcut(pinned?.findShortcut, DEFAULT_PIN_FIND_SHORTCUT);
+}
 
 export interface ShortcutEventLike {
   key: string;
@@ -19,8 +44,11 @@ function normalizeKey(key: string): string {
   return trimmed.length === 1 ? trimmed.toUpperCase() : trimmed;
 }
 
-export function normalizeShortcut(value: string | null | undefined): string {
-  if (!value) return DEFAULT_PIN_SHORTCUT;
+export function normalizeShortcut(
+  value: string | null | undefined,
+  fallback: string = DEFAULT_PIN_SHORTCUT
+): string {
+  if (!value) return fallback;
   const modifiers = new Set<string>();
   let key = '';
 
@@ -37,14 +65,17 @@ export function normalizeShortcut(value: string | null | undefined): string {
     }
   }
 
-  if (!key) return DEFAULT_PIN_SHORTCUT;
+  if (!key) return fallback;
   const parts: string[] = MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier));
   parts.push(key);
   return parts.join('+');
 }
 
-export function formatShortcut(value: string): string {
-  return normalizeShortcut(value).split('+').join(' + ');
+export function formatShortcut(
+  value: string,
+  fallback: string = DEFAULT_PIN_SHORTCUT
+): string {
+  return normalizeShortcut(value, fallback).split('+').join(' + ');
 }
 
 export function shortcutFromKeyboardEvent(event: ShortcutEventLike): string | null {

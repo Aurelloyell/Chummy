@@ -1,26 +1,38 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  DEFAULT_CHAT_FEED_POPUP,
   DEFAULT_HUB_THEME,
   DEFAULT_HUB_UI,
   DEFAULT_PINNED_CHAT,
+  cycleFeedOpacity,
   hubThemeCssVariables,
   isLightHubTheme,
   sanitizeHubUi
 } from '../shared/appearancePresets';
 import { DEFAULT_OVERLAY_DESIGN } from '../shared/overlayPresets';
-import { eventMatchesShortcut, normalizeShortcut } from '../shared/shortcuts';
+import {
+  DEFAULT_CHAT_FEED_GHOST_SHORTCUT,
+  DEFAULT_CHAT_FEED_LOCK_SHORTCUT,
+  DEFAULT_CHAT_FEED_OPACITY_SHORTCUT,
+  DEFAULT_CHAT_FEED_SHORTCUT,
+  DEFAULT_PIN_LOCK_SHORTCUT,
+  eventMatchesShortcut,
+  normalizeShortcut,
+  resolvePinFindShortcut
+} from '../shared/shortcuts';
 import {
   AppSettings,
   ChannelConfig,
+  ChatFeedPopupSettings,
   ChatMessage,
   OverlaySettings,
+  PinnedChatSettings,
   Platform,
   ServerWsEvent
 } from '../shared/types';
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { CombinedChatFeed } from './components/CombinedChatFeed';
 import { ObsOverlayStudio } from './components/ObsOverlayStudio';
-import { PinnedChatView } from './components/PinnedChatView';
 import { SettingsModal } from './components/SettingsModal';
 import { usePinnedChatWindow } from './hooks/usePinnedChatWindow';
 
@@ -51,7 +63,10 @@ const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   },
   hubTheme: { ...DEFAULT_HUB_THEME },
   hubUi: DEFAULT_HUB_UI,
-  pinnedChat: { ...DEFAULT_PINNED_CHAT }
+  pinnedChat: { ...DEFAULT_PINNED_CHAT },
+  chatFeedPopup: { ...DEFAULT_CHAT_FEED_POPUP },
+  chatFeedMode: 'selected',
+  chatFeedProfiles: []
 };
 
 const TEST_AUTHORS: Record<Platform, string> = {
@@ -87,12 +102,93 @@ export const App: React.FC = () => {
   const hubTheme = settings.hubTheme ?? DEFAULT_HUB_THEME;
   const pinnedChat = settings.pinnedChat ?? DEFAULT_PINNED_CHAT;
   const pinShortcut = normalizeShortcut(pinnedChat.shortcut);
+  const pinLockShortcut = normalizeShortcut(
+    pinnedChat.lockShortcut,
+    DEFAULT_PIN_LOCK_SHORTCUT
+  );
+  const feedShortcut = normalizeShortcut(
+    settings.chatFeedPopup?.shortcut,
+    DEFAULT_CHAT_FEED_SHORTCUT
+  );
+  const feedLockShortcut = normalizeShortcut(
+    settings.chatFeedPopup?.lockShortcut,
+    DEFAULT_CHAT_FEED_LOCK_SHORTCUT
+  );
+  const feedOpacityShortcut = normalizeShortcut(
+    settings.chatFeedPopup?.opacityShortcut,
+    DEFAULT_CHAT_FEED_OPACITY_SHORTCUT
+  );
+  const feedGhostShortcut = normalizeShortcut(
+    settings.chatFeedPopup?.ghostShortcut,
+    DEFAULT_CHAT_FEED_GHOST_SHORTCUT
+  );
+  const pinFindShortcut = resolvePinFindShortcut(pinnedChat, feedShortcut);
   const pinnedWindow = usePinnedChatWindow({
     width: pinnedChat.width,
     height: pinnedChat.height,
     shortcut: pinShortcut
   });
   const togglePinnedChat = pinnedWindow.toggle;
+  const findPinnedChat = pinnedWindow.find;
+  const resizePinnedWindow = pinnedWindow.resize;
+
+  const togglePinLock = useCallback(async () => {
+    try {
+      const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ pinnedChat: { locked: !pinnedChat.locked } })
+      });
+      setSettings(res.settings);
+    } catch {
+      // The server broadcasts lock state; ignore transient shortcut failures.
+    }
+  }, [pinnedChat.locked]);
+
+  const toggleFeedLock = useCallback(async () => {
+    try {
+      const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          chatFeedPopup: { locked: !settings.chatFeedPopup?.locked }
+        })
+      });
+      setSettings(res.settings);
+    } catch {
+      // The server broadcasts lock state; ignore transient shortcut failures.
+    }
+  }, [settings.chatFeedPopup?.locked]);
+
+  const cycleFeedOpacityShortcut = useCallback(async () => {
+    try {
+      const next = cycleFeedOpacity(settings.chatFeedPopup ?? DEFAULT_CHAT_FEED_POPUP);
+      const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          chatFeedPopup: {
+            backgroundOpacity: next.backgroundOpacity,
+            contentOpacity: next.contentOpacity
+          }
+        })
+      });
+      setSettings(res.settings);
+    } catch {
+      // The server broadcasts settings updates; ignore transient shortcut failures.
+    }
+  }, [settings.chatFeedPopup]);
+
+  const toggleFeedGhostShortcut = useCallback(async () => {
+    try {
+      const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          chatFeedPopup: { ghostMode: !settings.chatFeedPopup?.ghostMode }
+        })
+      });
+      setSettings(res.settings);
+    } catch {
+      // The server broadcasts settings updates; ignore transient shortcut failures.
+    }
+  }, [settings.chatFeedPopup?.ghostMode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -107,8 +203,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat) return;
-      if (!eventMatchesShortcut(event, pinShortcut)) return;
+      if (settingsOpen || event.defaultPrevented || event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -116,13 +211,54 @@ export const App: React.FC = () => {
       ) {
         return;
       }
-      event.preventDefault();
-      void togglePinnedChat();
+      if (eventMatchesShortcut(event, pinShortcut)) {
+        event.preventDefault();
+        void togglePinnedChat();
+        return;
+      }
+      if (eventMatchesShortcut(event, pinLockShortcut)) {
+        event.preventDefault();
+        void togglePinLock();
+        return;
+      }
+      if (eventMatchesShortcut(event, feedLockShortcut)) {
+        event.preventDefault();
+        void toggleFeedLock();
+        return;
+      }
+      if (eventMatchesShortcut(event, feedOpacityShortcut)) {
+        event.preventDefault();
+        void cycleFeedOpacityShortcut();
+        return;
+      }
+      if (eventMatchesShortcut(event, feedGhostShortcut)) {
+        event.preventDefault();
+        void toggleFeedGhostShortcut();
+        return;
+      }
+      if (eventMatchesShortcut(event, pinFindShortcut)) {
+        event.preventDefault();
+        void findPinnedChat();
+      }
     }
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [pinShortcut, togglePinnedChat]);
+  }, [
+    pinShortcut,
+    pinLockShortcut,
+    feedLockShortcut,
+    feedOpacityShortcut,
+    feedGhostShortcut,
+    pinFindShortcut,
+    togglePinnedChat,
+    toggleFeedLock,
+    cycleFeedOpacityShortcut,
+    toggleFeedGhostShortcut,
+    togglePinLock,
+    findPinnedChat,
+    settingsOpen
+  ]);
 
   useEffect(() => {
     maxBufferRef.current = settings.maxBufferMessages;
@@ -213,6 +349,13 @@ export const App: React.FC = () => {
                 if (m.channelId !== parsed.channelId) return true;
                 if (parsed.clearAll) return false;
                 if (parsed.messageId && m.id === parsed.messageId) return false;
+                if (
+                  parsed.authorId &&
+                  m.authorId &&
+                  m.authorId === parsed.authorId
+                ) {
+                  return false;
+                }
                 if (
                   parsed.authorName &&
                   m.author.toLowerCase() === parsed.authorName.toLowerCase()
@@ -308,11 +451,57 @@ export const App: React.FC = () => {
   }, []);
 
   const handleSaveSettings = useCallback(async (patch: Partial<AppSettings>) => {
+    if (patch.pinnedChat) {
+      // Run synchronously inside the Save click so browsers treat the resize
+      // as user-gesture initiated (required for Document PiP windows).
+      resizePinnedWindow(patch.pinnedChat.width, patch.pinnedChat.height);
+    }
     const res = await apiJson<{ settings: AppSettings }>('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify(patch)
     });
     setSettings(res.settings);
+  }, [resizePinnedWindow]);
+
+  const handlePreviewPinnedChat = useCallback(async (draft: PinnedChatSettings | null) => {
+    try {
+      await apiJson('/api/pinned-preview', {
+        method: 'POST',
+        body: JSON.stringify({ pinnedChat: draft })
+      });
+    } catch {
+      // Live preview is best effort. Save still persists the final values.
+    }
+  }, []);
+
+  const handlePreviewChatFeed = useCallback(async (
+    draft: ChatFeedPopupSettings | null,
+    profileId?: string
+  ) => {
+    try {
+      await apiJson('/api/chat-feed-preview', {
+        method: 'POST',
+        body: JSON.stringify({ chatFeedPopup: draft, profileId: profileId || undefined })
+      });
+    } catch {
+      // Live preview is best effort. Save still persists the final values.
+    }
+  }, []);
+
+  const handleOpenFeedProfile = useCallback((profileId: string) => {
+    const tauri = (window as any).__TAURI_INTERNALS__;
+    if (tauri && typeof tauri.invoke === 'function') {
+      void tauri
+        .invoke('open_chat_feed_profile', { profileId: profileId || null })
+        .catch(() => {});
+      return;
+    }
+    const query = profileId ? `?profile=${encodeURIComponent(profileId)}` : '';
+    window.open(`/feed${query}`, '_blank', 'popup=yes,width=420,height=560');
+  }, []);
+
+  const handleApplyImportedSettings = useCallback((next: AppSettings) => {
+    setSettings(next);
   }, []);
 
   const handleSaveOverlaySettings = useCallback(async (overlay: OverlaySettings) => {
@@ -532,20 +721,16 @@ export const App: React.FC = () => {
         </section>
       </main>
 
-      <PinnedChatView
-        container={pinnedWindow.container}
-        channels={channels}
-        messages={messages}
-        overlay={settings.overlay}
-        pinnedChat={pinnedChat}
-        connected={wsConnected}
-      />
-
       <SettingsModal
         open={settingsOpen}
         settings={settings}
+        channels={channels}
         onClose={closeSettings}
         onSave={handleSaveSettings}
+        onPreviewPinnedChat={handlePreviewPinnedChat}
+        onPreviewChatFeed={handlePreviewChatFeed}
+        onOpenFeedProfile={handleOpenFeedProfile}
+        onApplyImportedSettings={handleApplyImportedSettings}
       />
     </div>
   );
